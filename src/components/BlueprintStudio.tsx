@@ -377,7 +377,7 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
         // ── 起草进行中（含切页回来重连）：左进度步骤 / 右骨架预览，预演最终布局，不丢状态 ──
         <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
           {/* 左：阶段进度 */}
-          <div style={{ width: '40%', minWidth: 320, maxWidth: 520, borderRight: '1px solid var(--border)', background: 'var(--bg-1)', padding: '22px 20px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="blueprint-split-left" style={{ padding: '22px 20px', gap: 18 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Icon name="zap" size={16} style={{ color: 'var(--ember)' }} />
               <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-title)' }}>正在起草《{project.name}》</span>
@@ -561,7 +561,7 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
         // ── 工作台态：左对话 / 右预览 ──
         <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
           {/* 左：对话流 */}
-          <div style={{ width: '40%', minWidth: 320, maxWidth: 520, display: 'flex', flexDirection: 'column', borderRight: '1px solid var(--border)', background: 'var(--bg-1)' }}>
+          <div className="blueprint-split-left">
             <div style={{ flex: 1, overflowY: 'auto', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 12 }}>
               {messages.map(m => {
                 // 人侧（user/answer）靠右熔岩气泡；机侧（assistant/question/eval）靠左。
@@ -709,8 +709,8 @@ function PrdView({ prd, editing, prdDraft, flashed, disabled, onEdit, onChange, 
             className="mono" style={{ minHeight: 360, resize: 'vertical' }} />
         </div>
       ) : prd.trim() ? (
-        <div className="bubble doc" style={{
-          maxWidth: 'var(--measure, 780px)', padding: '4px 2px', background: 'transparent', border: 'none',
+        <div className="bubble doc blueprint-doc-wrap" style={{
+          padding: '4px 2px', background: 'transparent', border: 'none',
           ...(flashed ? { outline: '2px solid var(--ember)', outlineOffset: 6, borderRadius: 10 } : {}),
         }}>
           <Markdown md={prd} />
@@ -729,7 +729,7 @@ function SpecsView({ specs, changed, disabled, onUpdate, onDelete, onAdd }: {
 }) {
   const [editId, setEditId] = useState<string | null>(null);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 'var(--measure, 780px)' }}>
+    <div className="blueprint-doc-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--text-3)' }}>技术规格 · 登记到项目规格 + .autoforge/specs/</div>
       {specs.length === 0 && <div className="empty" style={{ padding: '24px 0' }}><Icon name="layers" size={26} style={{ opacity: .3 }} /><div>暂无规格</div></div>}
       {specs.map(s => {
@@ -780,7 +780,7 @@ function TasksView({ tasks, changed, disabled, writeTasklistDoc, onUpdate, onDel
 }) {
   const [editId, setEditId] = useState<string | null>(null);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, maxWidth: 'var(--measure, 780px)' }}>
+    <div className="blueprint-doc-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
       <div style={{ display: 'flex', alignItems: 'center' }}>
         <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--text-3)' }}>任务清单 · 编码开发时整条需求一起实现</span>
         <div style={{ flex: 1 }} />

@@ -362,7 +362,7 @@ export default function Delivery({ target, onTargetConsumed }: {
         {/* 右：交付内容 */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
         <div className="scroll" style={{ flex: 1, minWidth: 0, overflow: 'auto', background: 'var(--bg)' }}>
-        <div className="rise" style={{ maxWidth: 1280, width: '100%', margin: '0 auto', padding: '22px 24px', minHeight: '100%', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div className="delivery-inner rise">
         {!projectId && <div className="empty-compact" style={{ padding: '24px 18px' }}>请从左侧选择一个在产项目</div>}
 
         {projectId && <>

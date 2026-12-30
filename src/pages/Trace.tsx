@@ -346,7 +346,7 @@ function SchemaHealth() {
 
   return (
     <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
-      <div className="list-col" style={{ width: 220, flex: '0 0 220px', display: 'flex', flexDirection: 'column' }}>
+      <div className="list-col trace-schema-col">
         <div style={{ padding: '8px 10px', borderBottom: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div>
             <div className="eyebrow" style={{ fontSize: 'var(--text-caption)', marginBottom: 6 }}><span className="en">ROLE</span></div>

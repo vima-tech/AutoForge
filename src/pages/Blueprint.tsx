@@ -133,7 +133,8 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
       </div>
 
       {/* 需求卡片列表 */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '18px 20px 28px' }}>
+      <div className="scroll" style={{ flex: 1, overflowY: 'auto' }}>
+        <div className="blueprint-grid-wrap">
         {!active ? (
           <div className="empty" style={{ height: '60%' }}><Icon name="layers" size={40} style={{ opacity: .3 }} /><div>先在「项目管理」添加一个项目</div></div>
         ) : loadingDrafts ? (
@@ -144,7 +145,7 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
             <div>还没有大需求改动。点右上角「新建需求改动」，把一段大需求炼成 PRD / 规格 / 任务并一键编码。</div>
           </div>
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 14 }}>
+          <div className="blueprint-grid">
             {drafts.map(d => {
               const st = DISPLAY_STATUS[d.display_status] ?? DISPLAY_STATUS.drafting;
               return (
@@ -170,6 +171,7 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
             })}
           </div>
         )}
+        </div>
       </div>
 
       {deleteTarget && (

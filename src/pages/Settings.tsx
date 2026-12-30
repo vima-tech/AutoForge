@@ -225,10 +225,10 @@ function LLMSettings() {
     setExp(c.id);
   };
 
-  if (loading) return <div className="set-inner"><div className="set-h">LLM 配置</div><div style={{ color: 'var(--text-3)', marginTop: 20 }}>加载中…</div></div>;
+  if (loading) return <div className="set-inner set-inner-wide"><div className="set-h">LLM 配置</div><div style={{ color: 'var(--text-3)', marginTop: 20 }}>加载中…</div></div>;
 
   return (
-    <div className="set-inner rise">
+    <div className="set-inner set-inner-wide rise">
       {confirmDel && <ConfirmModal msg="确认删除此 LLM 配置？" onOk={() => doDelete(confirmDel)} onCancel={() => setConfirmDel(null)} />}
       <div className="set-h">LLM 配置</div>
       <div className="set-desc">管理多个大模型连接。每个 Agent 可指派不同的 LLM。</div>
@@ -637,7 +637,7 @@ function ToolsSettings() {
   };
 
   return (
-    <div className="set-inner rise">
+    <div className="set-inner set-inner-wide rise">
       <div className="set-h">工具 & MCP</div>
       <div className="set-desc">为 Agent 启用外部工具。工具结果视为不可信外部输入，回灌上下文前自动过安全过滤。仅 OpenAI 兼容 / Anthropic 接口规范的 LLM 支持工具调用。</div>
 
@@ -1713,7 +1713,7 @@ function CodeAgentSettings() {
   };
 
   return (
-    <div className="set-inner rise">
+    <div className="set-inner set-inner-wide rise">
       <div className="set-h">代码 Agent</div>
       <div className="set-desc">
         选择驱动「代码实现」与「AI 解冲突」的 CLI 编码 agent。所有 agent 都在隔离 worktree 内执行，
@@ -2485,7 +2485,7 @@ function AboutSettings() {
     : '—';
 
   return (
-    <div className="set-inner rise">
+    <div className="set-inner set-inner-wide rise">
       <div className="set-h">关于 AutoForge</div>
       <div className="set-desc" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <span>运行健康、Claude 认证和后台运行态概览。</span>

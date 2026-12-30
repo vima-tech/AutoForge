@@ -343,7 +343,7 @@ function LiveLogModal({ title, sig, phase, onClose }: {
           <span>{title}</span>
         </span>
       }
-      width={820}
+      width="min(1060px, 88vw)"
       noBodyPadding
       onClose={onClose}
       headerExtra={
@@ -2547,7 +2547,7 @@ function IssueDetailModal({ issueId, onClose, onReactivated, showOk, showError }
           )}
         </div>
       }
-      width="min(860px, 94vw)"
+      width="min(1080px, 90vw)"
       noBodyPadding
       busy={busy}
       onClose={onClose}
@@ -2736,8 +2736,18 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   const showOk = useCallback((msg: string) => setToast({ msg, tone: 'success' }), []);
   const showInfo = useCallback((msg: string) => setToast({ msg, tone: 'info' }), []);
 
-  // Column widths（左侧列表；右侧 audit-right 已移除）
-  const [listWidth, setListWidth] = useState(260);
+  // Column widths（左侧列表随视口宽度自适应；手动拖拽后尊重用户设定的宽度）
+  const defaultAuditListWidth = () =>
+    Math.round(Math.min(340, Math.max(240, (typeof window !== 'undefined' ? window.innerWidth : 1340) * 0.18)));
+  const [listWidth, setListWidth] = useState(defaultAuditListWidth);
+  const listWidthManualRef = useRef(false);
+  useEffect(() => {
+    const onResize = () => {
+      if (!listWidthManualRef.current) setListWidth(defaultAuditListWidth());
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Advice textarea ref for auto-focus
   const adviceRef = useRef<HTMLTextAreaElement>(null);
@@ -4191,7 +4201,11 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
           mergedLoading={mergedLoading}
           onLoadMoreMerged={loadMoreMerged}
         />
-        <ResizeHandle onDrag={dx => setListWidth(w => Math.max(180, Math.min(520, w + dx)))} />
+        <ResizeHandle onDrag={dx => {
+          listWidthManualRef.current = true;
+          const cap = Math.max(520, Math.round(window.innerWidth * 0.38));
+          setListWidth(w => Math.max(200, Math.min(cap, w + dx)));
+        }} />
 
         <div className="content">
           {selectedIssue ? (
@@ -4482,11 +4496,11 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
             </span>
           }
           icon="inbox"
-          width={720}
+          width="min(920px, 86vw)"
           noBodyPadding
           onClose={() => setIntakeOpen(false)}
         >
-          <div style={{ height: 'min(520px, 74vh)', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ height: 'min(620px, 78vh)', display: 'flex', flexDirection: 'column' }}>
             <IntakePanel key={activeProject.id} projectId={activeProject.id} tabOrder={['bulk', 'manual', 'github', 'webhook']} />
           </div>
         </Modal>
@@ -4537,11 +4551,11 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
             </div>
           }
           icon="layers"
-          width="min(840px, 94vw)"
+          width="min(1160px, 90vw)"
           noBodyPadding
           onClose={() => setShowLedger(false)}
         >
-          <div style={{ height: 'min(620px, 76vh)', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ height: 'min(760px, 80vh)', display: 'flex', flexDirection: 'column' }}>
             <LedgerView projectId={activeProject?.id ?? ''} refreshKey={ledgerRefresh} sel={sel}
               onSelectIssue={async id => {
                 const cr = await resolveCr(id);

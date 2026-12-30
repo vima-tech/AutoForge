@@ -635,7 +635,7 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
 
         {/* folder sidebar */}
-        <div style={{ width: 224, flexShrink: 0, borderRight: '1px solid var(--border)', overflowY: 'auto', padding: '10px 6px' }}>
+        <div className="projects-materials-nav scroll">
           <div style={{ padding: '0 2px 10px', marginBottom: 8, borderBottom: '1px solid var(--border)' }}>
             <div className="search" style={{ width: '100%', padding: '5px 7px 5px 9px' }}>
               <Icon name={aiSearching ? 'brain' : 'search'} size={14} style={aiSearching || searching ? { color: 'var(--ember)' } : undefined} />
@@ -1111,7 +1111,7 @@ function SpecPanel({ projectId }: { projectId: string }) {
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
 
         {/* category sidebar */}
-        <div style={{ width: 160, flexShrink: 0, borderRight: '1px solid var(--border)', padding: '12px 8px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div className="projects-specs-nav">
           {SPEC_CATEGORIES.map(cat => {
             const count = countByCategory(cat.id);
             const active = activeCategory === cat.id;

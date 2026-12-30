@@ -2178,7 +2178,7 @@ function ArchiveBrowser({ agents, projects, onClose }: {
           </div>
         }
         icon="inbox"
-        width={expanded ? '100%' : 'min(1180px, 94vw)'}
+        width={expanded ? '100%' : 'min(1440px, 92vw)'}
         noBodyPadding
         onClose={onClose}
         headerExtra={
@@ -2190,7 +2190,7 @@ function ArchiveBrowser({ agents, projects, onClose }: {
         {err && <Callout tone="error" style={{ margin: '10px 14px 0' }}>{err}</Callout>}
         <div style={{ flex: 1, display: 'flex', minHeight: 0, height: expanded ? 'calc(100vh - 110px)' : 'min(740px, 76vh)' }}>
           {/* 左：检索 + 列表 */}
-          <div style={{ width: 300, flexShrink: 0, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--bg-1)' }}>
+          <div style={{ width: 'clamp(260px, 22vw, 380px)', flexShrink: 0, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--bg-1)' }}>
             <div style={{ padding: 12 }}>
               <div className="search">
                 <Icon name="search" size={15} />

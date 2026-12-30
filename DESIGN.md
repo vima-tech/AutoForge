@@ -103,8 +103,9 @@ spacing:
   "2xl": "16px"
   "3xl": "18px"
   railWidth: "56px"   # 导航 rail (--rail-w，compact 50 / comfortable 68)
-  listWidth: "256px"  # 列表栏 (--list-w，compact 236 / comfortable 280)
-  navWidth: "198px"   # 设置侧栏 (--nav-w，compact 184 / comfortable 220)
+  listWidth: "clamp(240px, 18vw, 320px)"  # 列表栏 (--list-w，随视口流式伸缩)
+  navWidth: "clamp(186px, 14vw, 236px)"   # 设置侧栏 (--nav-w，随视口流式伸缩)
+  pageMax: "min(1800px, 100%)"            # 总览/交付/蓝图容器上限 (--page-max)
   headHeight: "48px"  # 页面顶栏统一高度 (--head-h，compact 44 / comfortable 56)
   titlebar: "38px"    # 自定义标题栏高度 (--titlebar-h，compact 34 / comfortable 44)
   winGutter: "16px"   # 窗口透明留白槽 (--win-gutter-val，compact 12 / comfortable 24，最大化归 0)
@@ -288,9 +289,9 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 ```
 
 - **rail**（`--rail-w 68px`）：图标导航，48px 触达项，激活态用 `--ember-tint-strong` 底 + `--ember-text` 字 + 左侧 ember 指示条。弹出面板（如 OperatorPanel）打开时通过 `data-rail-paused="true"` 暂停悬浮展开。
-- **list-col**（`--list-w 280px`，≤1040px 自动收窄为 `244px`）：会话/项目/需求/追踪列表，底为 `--bg-1`，含搜索框与 `list-title`（display 18px）。
-- **页头统一高度**（`--head-h 56px`）：`.chat-head` 与 `.audit-top` 统一 56px；承载多行元数据的详情页头附加 `.audit-detail-head`（`min-height: var(--head-h); height: auto`）。
-- **content**：主工作区，底为 `--bg`，承载页面内容。响应式断点：`1180px` / `1040px` / `920px`。
+- **list-col**（`--list-w: clamp(240px, 18vw, 320px)`，≤1040px 自动收窄为 `224px`）：会话/项目/需求/追踪列表，底为 `--bg-1`，含搜索框与 `list-title`（display 16px）。
+- **页头统一高度**（`--head-h: 48px`）：`.chat-head` 与 `.audit-top` 统一高度；承载多行元数据的详情页头附加 `.audit-detail-head`（`min-height: var(--head-h); height: auto`）。
+- **content**：主工作区，底为 `--bg`，承载页面内容。全宽/全屏下通过 `clamp()` 流式 token（`--page-max`、`--page-px`、`--thread-max`、`--measure`、`--doc-wide`、`.set-inner` 居中流式展开）与宽屏断点（`≥1600px` / `≥2100px`）自动适配 FHD / 2K / 4K 屏，避免写死窄宽度造成大面积留白；窄屏断点覆盖 `1180px` / `1040px` / `920px`。
 
 间距尺度以 2/4 为基：常用 `gap` 6/8/12/14px，卡片 `padding` 13–18px，面板头 15×18px。
 栅格：KPI 用 `repeat(4, 1fr)` + 12px gap；表单字段用 `1fr 1fr` + 12px gap（`.field.full` 跨整行）。
