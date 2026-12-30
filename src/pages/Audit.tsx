@@ -2737,7 +2737,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   const showInfo = useCallback((msg: string) => setToast({ msg, tone: 'info' }), []);
 
   // Column widths（左侧列表；右侧 audit-right 已移除）
-  const [listWidth, setListWidth] = useState(300);
+  const [listWidth, setListWidth] = useState(260);
 
   // Advice textarea ref for auto-focus
   const adviceRef = useRef<HTMLTextAreaElement>(null);

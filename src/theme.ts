@@ -164,6 +164,23 @@ export function applyRailMode(mode: RailMode): void {
   document.documentElement.setAttribute('data-rail', mode);
 }
 
+// UI density preference:
+//   'compact'     — high-density scanning (body 12px, tighter chrome)
+//   'standard'    — desktop workbench default (body 13px, balanced spacing)
+//   'comfortable' — spacious reading scale (body 14px, original large chrome)
+export type UiDensity = 'compact' | 'standard' | 'comfortable';
+
+export const DENSITY_STORAGE_KEY = 'AutoForge:density';
+
+export function parseDensity(value: string | null | undefined): UiDensity {
+  if (value === 'compact' || value === 'comfortable') return value;
+  return 'standard';
+}
+
+export function applyDensity(density: UiDensity): void {
+  document.documentElement.setAttribute('data-density', density);
+}
+
 // ---- 标题栏系统资源监视（CPU/内存占用）----
 // 纯前端偏好，沿用主题/导航栏模式落 localStorage。默认开启；关闭后标题栏不再轮询/显示。
 export const RES_MONITOR_KEY = 'AutoForge:resMonitor';

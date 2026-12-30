@@ -68,17 +68,18 @@ typography:
     fontFamily: '"LXGW WenKai", "Noto Serif SC", "Noto Sans SC", Georgia, serif'
     usage: "长文阅读面（会议室气泡正文 + 审计报告 .report）——温和楷体/衬线提升长文舒适度；标题用 display，代码用 mono"
   scale:
+    # 默认桌面工作台密度（data-density="standard"）；支持 compact / standard / comfortable 三档切换
     micro: { fontSize: "10px" }      # 徽标、密集 chrome
     caption: { fontSize: "11px" }    # 元数据
-    label: { fontSize: "12px" }      # 辅助/次要文本
-    control: { fontSize: "13px" }    # 输入框、按钮、tab
-    body: { fontSize: "14px", lineHeight: 1.5 }   # 默认正文
-    title: { fontSize: "15px" }      # 行/卡片标题
-    section: { fontSize: "16px" }    # 对话/区块标题
-    heading: { fontSize: "18px" }    # 弹窗/报告标题
-    pageTitle: { fontSize: "24px" }  # 设置/页面头
-    metric: { fontSize: "28px" }     # KPI 数字
-    display: { fontSize: "30px" }    # Dashboard hero
+    label: { fontSize: "11px" }      # 辅助/次要文本（comfortable: 12px）
+    control: { fontSize: "12px" }    # 输入框、按钮、tab（comfortable: 13px）
+    body: { fontSize: "13px", lineHeight: 1.48 }  # 默认正文（compact: 12px / comfortable: 14px）
+    title: { fontSize: "14px" }      # 行/卡片标题
+    section: { fontSize: "15px" }    # 对话/区块标题
+    heading: { fontSize: "16px" }    # 弹窗/报告标题
+    pageTitle: { fontSize: "20px" }  # 设置/页面头
+    metric: { fontSize: "24px" }     # KPI 数字
+    display: { fontSize: "25px" }    # Dashboard hero
   leading:
     tight: 1.2
     snug: 1.35
@@ -101,11 +102,12 @@ spacing:
   xl: "14px"
   "2xl": "16px"
   "3xl": "18px"
-  railWidth: "68px"   # 导航 rail (--rail-w)
-  listWidth: "280px"  # 列表栏 (--list-w，≤1040px 自动收窄至 244px)
-  navWidth: "220px"   # 设置侧栏 (--nav-w，≤1040px 自动收窄至 196px)
-  headHeight: "56px"  # 页面顶栏统一高度 (--head-h)
-  titlebar: "44px"    # 自定义标题栏高度
+  railWidth: "56px"   # 导航 rail (--rail-w，compact 50 / comfortable 68)
+  listWidth: "256px"  # 列表栏 (--list-w，compact 236 / comfortable 280)
+  navWidth: "198px"   # 设置侧栏 (--nav-w，compact 184 / comfortable 220)
+  headHeight: "48px"  # 页面顶栏统一高度 (--head-h，compact 44 / comfortable 56)
+  titlebar: "38px"    # 自定义标题栏高度 (--titlebar-h，compact 34 / comfortable 44)
+  winGutter: "16px"   # 窗口透明留白槽 (--win-gutter-val，compact 12 / comfortable 24，最大化归 0)
   winRadius: "14px"   # 窗口圆角 (--win-radius，最大化时归 0)
   zLayers: "dropdown 60 · sticky 20 · header 80 · popover 140 · modal 240 · reader 300 · toast 360"
 

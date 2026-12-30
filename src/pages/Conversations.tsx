@@ -330,9 +330,9 @@ function ConvItem({ c, active, agentMap, onSelect }: {
   return (
     <div className={'conv-item' + (active === c.id ? ' active' : '')} onClick={() => onSelect(c.id)}>
       {isG
-        ? <div className="av sq" style={{ width: 46, height: 46, background: c.color, fontSize: 'var(--text-heading)' }}>{c.initial ?? c.name?.[0] ?? '群'}</div>
-        : a ? <Avatar agent={a} size={46} status={c.unread > 0 ? 'online' : undefined} />
-            : <div className="av" style={{ width: 46, height: 46, background: 'var(--bg-3)', color: 'var(--text-2)' }}>?</div>}
+        ? <div className="av sq" style={{ width: 38, height: 38, background: c.color, fontSize: 'var(--text-section)' }}>{c.initial ?? c.name?.[0] ?? '群'}</div>
+        : a ? <Avatar agent={a} size={38} status={c.unread > 0 ? 'online' : undefined} />
+            : <div className="av" style={{ width: 38, height: 38, background: 'var(--bg-3)', color: 'var(--text-2)' }}>?</div>}
       <div className="conv-main">
         <div className="conv-top">
           <span className="conv-name">{t}</span>
@@ -442,15 +442,15 @@ function MessageRow({ m, agents, isGroup, highlighted, searchTerm, rowRef, onBub
   return (
     <div ref={rowRef} className={'msg' + (me ? ' me' : '') + (longDoc ? ' msg-doc' : '') + (highlighted ? ' search-hit' : '') + ' rise'}>
       {me
-        ? <MeAvatar size={36} />
+        ? <MeAvatar size={32} />
         : isInnate
-            ? <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={20} /></div>
+            ? <div className="av" style={{ width: 32, height: 32, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={18} /></div>
         : isGroup
             // 群聊里 agent 头像不在每条消息上重复显示——统一由左上角堆叠按发言序展示。
-            // 保留 36px 占位维持消息缩进，让堆叠浮在这条头像列里。
-            ? <div className="av" style={{ width: 36, height: 36, visibility: 'hidden' }} />
-        : a ? <Avatar agent={a} size={36} />
-            : <div className="av" style={{ width: 36, height: 36, background: 'var(--bg-3)', color: 'var(--text-2)', fontSize: 'var(--text-body)' }}>?</div>}
+            // 保留 32px 占位维持消息缩进，让堆叠浮在这条头像列里。
+            ? <div className="av" style={{ width: 32, height: 32, visibility: 'hidden' }} />
+        : a ? <Avatar agent={a} size={32} />
+            : <div className="av" style={{ width: 32, height: 32, background: 'var(--bg-3)', color: 'var(--text-2)', fontSize: 'var(--text-body)' }}>?</div>}
       <div className="msg-body">
         {!me && (a || isInnate) && (
           <div className="msg-meta">
@@ -2061,12 +2061,12 @@ function ArchiveMessageRow({ m, agents, isGroup, projectId, highlight }: {
   return (
     <div className={'msg' + (m.is_me ? ' me' : '') + (longDoc ? ' msg-doc' : '')}>
       {m.is_me
-        ? <MeAvatar size={36} />
+        ? <MeAvatar size={32} />
         : m.is_innate
-          ? <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={20} /></div>
+          ? <div className="av" style={{ width: 32, height: 32, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={18} /></div>
           : liveAgent
-            ? <Avatar agent={liveAgent} size={36} />
-            : <div className="av" style={{ width: 36, height: 36, background: m.author_color || 'var(--bg-3)', color: 'var(--text)', fontSize: 'var(--text-body)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{m.author.slice(0, 1)}</div>}
+            ? <Avatar agent={liveAgent} size={32} />
+            : <div className="av" style={{ width: 32, height: 32, background: m.author_color || 'var(--bg-3)', color: 'var(--text)', fontSize: 'var(--text-body)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{m.author.slice(0, 1)}</div>}
       <div className="msg-body">
         {!m.is_me && (
           <div className="msg-meta">
@@ -3256,9 +3256,9 @@ export default function ConversationsPage() {
               return (
               <div key={rid} className="msg rise">
                 {/* 工作中头像：bot 图标 + 向外扩散的 ember 脉冲环，传达「正在锻造」的活感 */}
-                <div style={{ position: 'relative', width: 36, height: 36, flex: 'none' }}>
-                  <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                    <Icon name="bot" size={20} />
+                <div style={{ position: 'relative', width: 32, height: 32, flex: 'none' }}>
+                  <div className="av" style={{ width: 32, height: 32, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <Icon name="bot" size={18} />
                   </div>
                   <span style={{ position: 'absolute', inset: 0, borderRadius: 13, border: '1.5px solid var(--ember)', animation: 'pulse-ring 1.9s ease-out infinite', pointerEvents: 'none' }} />
                 </div>
@@ -3305,8 +3305,8 @@ export default function ConversationsPage() {
             {/* 任务已启动但尚无 Agent 开始流式（规划阶段）时，仍显示一个等待气泡 */}
             {activity?.phase === 'running' && Object.keys(thinking).length === 0 && (
               <div className="msg rise">
-                <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Icon name="bot" size={20} />
+                <div className="av" style={{ width: 32, height: 32, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Icon name="bot" size={18} />
                 </div>
                 <div className="msg-body">
                   <div className="typing-cap">{activity.label}</div>

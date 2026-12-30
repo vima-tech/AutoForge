@@ -16,7 +16,7 @@ import QuickCapture from './components/QuickCapture';
 import OperatorPanel from './components/OperatorPanel';
 import { loadOperator } from './operator';
 import { getSystemHealth, getSystemResources, checkClaudeAuth, getBadgeCounts, unreadNotificationCount, getChangeRequest, getIssue, type SystemHealth, type SystemResources } from './services';
-import { THEME_STORAGE_KEY, RAIL_STORAGE_KEY, QUICK_CAPTURE_SHORTCUT_KEY, VOICE_INPUT_SHORTCUT_KEY, SHORTCUT_CHANGED_EVENT, RES_MONITOR_KEY, RES_MONITOR_CHANGED_EVENT, applyRailMode, oppositeMode, parseRailMode, parseResMonitor, parseTheme, themeIdOf, parseQuickCaptureShortcut, parseVoiceInputShortcut, comboMatchesEvent, formatCombo, type ThemeSelection, type QuickCaptureShortcut } from './theme';
+import { THEME_STORAGE_KEY, RAIL_STORAGE_KEY, DENSITY_STORAGE_KEY, QUICK_CAPTURE_SHORTCUT_KEY, VOICE_INPUT_SHORTCUT_KEY, SHORTCUT_CHANGED_EVENT, RES_MONITOR_KEY, RES_MONITOR_CHANGED_EVENT, applyRailMode, applyDensity, oppositeMode, parseRailMode, parseDensity, parseResMonitor, parseTheme, themeIdOf, parseQuickCaptureShortcut, parseVoiceInputShortcut, comboMatchesEvent, formatCombo, type ThemeSelection, type QuickCaptureShortcut } from './theme';
 import { triggerVoiceInput } from './lib/voiceInput';
 
 type Page = 'home' | 'chat' | 'projects' | 'blueprint' | 'delivery' | 'audit' | 'trace' | 'settings';
@@ -225,9 +225,10 @@ export default function App() {
     localStorage.setItem(THEME_STORAGE_KEY, themeIdOf(theme));
   }, [theme]);
 
-  // Apply persisted nav-rail expand behavior on startup (Settings updates it live).
+  // Apply persisted nav-rail & UI density preferences on startup (Settings updates live).
   useEffect(() => {
     applyRailMode(parseRailMode(localStorage.getItem(RAIL_STORAGE_KEY)));
+    applyDensity(parseDensity(localStorage.getItem(DENSITY_STORAGE_KEY)));
   }, []);
 
   // Re-read the titlebar resource-monitor preference when Settings toggles it (live).

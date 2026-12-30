@@ -9,11 +9,12 @@ import Select from '../components/Select';
 import { fmtFull } from '../utils/datetime';
 import {
   THEME_PALETTES, RAIL_STORAGE_KEY, applyRailMode, parseRailMode,
+  DENSITY_STORAGE_KEY, applyDensity, parseDensity,
   RES_MONITOR_KEY, RES_MONITOR_CHANGED_EVENT, parseResMonitor,
   QUICK_CAPTURE_SHORTCUT_KEY, VOICE_INPUT_SHORTCUT_KEY, SHORTCUT_CHANGED_EVENT,
   DEFAULT_QUICK_CAPTURE_SHORTCUT, DEFAULT_VOICE_INPUT_SHORTCUT,
   parseQuickCaptureShortcut, parseVoiceInputShortcut, formatCombo, isModifierCode, comboHasModifier,
-  type ThemeMode, type ThemeSelection, type RailMode, type QuickCaptureShortcut, type ShortcutCombo,
+  type ThemeMode, type ThemeSelection, type RailMode, type UiDensity, type QuickCaptureShortcut, type ShortcutCombo,
 } from '../theme';
 import {
   listLlmConfigs, createLlmConfig, updateLlmConfig, deleteLlmConfig, testLlmConnection, setDefaultLlm,
@@ -2251,6 +2252,12 @@ function ThemeSettings({
     applyRailMode(railMode);
   }, [railMode]);
 
+  const [density, setDensity] = useState<UiDensity>(() => parseDensity(localStorage.getItem(DENSITY_STORAGE_KEY)));
+  useEffect(() => {
+    localStorage.setItem(DENSITY_STORAGE_KEY, density);
+    applyDensity(density);
+  }, [density]);
+
   // 标题栏系统资源（CPU/内存）监视开关：默认开启，落 localStorage 并广播给 App 实时生效。
   const [resMon, setResMon] = useState<boolean>(() => parseResMonitor(localStorage.getItem(RES_MONITOR_KEY)));
   const toggleResMon = () => {
@@ -2262,10 +2269,40 @@ function ThemeSettings({
     });
   };
 
+  const DENSITY_OPTIONS: { id: UiDensity; label: string; hint: string }[] = [
+    { id: 'compact', label: '紧凑', hint: '高密度工作视图 · 正文 12px · 窄边栏与紧凑控件' },
+    { id: 'standard', label: '标准', hint: '桌面工作台默认 · 正文 13px · 信息密度与留白平衡' },
+    { id: 'comfortable', label: '舒适', hint: '宽松原尺寸 · 正文 14px · 适合高分大屏远距阅读' },
+  ];
+
   return (
     <div className="set-inner set-inner-wide rise">
       <div className="set-h">主题设置</div>
-      <div className="set-desc">当前明暗主题已归入 Forge Ember。选择任一主题族后，可在深色和浅色两种风格间切换。</div>
+      <div className="set-desc">当前明暗主题已归入 Forge Ember。选择任一主题族后，可在深色和浅色两种风格间切换，并按屏幕尺寸调整界面密度。</div>
+
+      <div className="panel" style={{ marginBottom: 14 }}>
+        <div className="panel-head"><div className="panel-title"><Icon name="sliders" size={16} />界面密度</div></div>
+        <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+          <div>
+            <div style={{ fontSize: 'var(--text-control)', color: 'var(--text)', marginBottom: 3 }}>全局字号与控件缩放</div>
+            <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)' }}>
+              {DENSITY_OPTIONS.find(o => o.id === density)?.hint}
+            </div>
+          </div>
+          <div className="seg" role="radiogroup" aria-label="界面密度">
+            {DENSITY_OPTIONS.map(opt => (
+              <button
+                key={opt.id}
+                type="button"
+                className={density === opt.id ? 'on' : ''}
+                onClick={() => setDensity(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
 
       <div className="panel" style={{ marginBottom: 16 }}>
         <div className="panel-head"><div className="panel-title"><Icon name="columns" size={16} />导航栏</div></div>
