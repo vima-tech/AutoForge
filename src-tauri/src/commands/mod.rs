@@ -31,6 +31,7 @@ pub mod orchestration;
 pub mod project_context;
 pub mod preview;
 pub mod projects;
+pub mod worktrees;
 pub mod prototype;
 pub mod requirement_merge;
 pub mod run_config;

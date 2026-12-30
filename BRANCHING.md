@@ -150,14 +150,15 @@ git fetch origin && git rebase origin/dev
 
 长跑分支设**时限**:最长半天到一天必须 rebase 一次,避免分叉积累成大冲突。
 
-### 3.4 收尾(**仅在 land 成功且远端确认后**)
+### 3.4 落地和清理
 
-```bash
-bash scripts/branch/wt-clean.sh     # 只删:工作树干净 且 origin/dev..HEAD 为 0(已落地)的 worktree
-```
+`land.sh` 推送成功后只尝试回收本次落地的工作树。在交互式终端中，可从主仓启动子进程，进入任务目录后用 `exec bash scripts/branch/land.sh` 替换子进程。仍在目录中的终端、编辑器和预览会使清理延期。退出占用进程后，从主仓运行 `bash scripts/branch/wt-clean.sh` 重试。
 
-`wt-clean` 绝不删主仓、不删有未提交改动或有未落地提交的树,因此可放心跑。**不要**在 land 成功前手动
-`worktree remove` / `branch -D`,以免误删未落地分支。
+- 外部清理使用 Python 3.9+ 和 lsof。仅处理指定工作树根目录下名称匹配的 `feat/` 工作树，且须有本次分支、目标主干与提交完全一致的成功推送记录。旧树和刚创建的干净任务不会被批量移除。
+- 远端无法核实、HEAD 变化、Git 操作中、锁定、占用状态不明、未提交或存在未跟踪及忽略文件时保留。唯一放行的是指向已知共享依赖的软链接。普通目录中的试验代码和本机配置都需单独检查。
+- 使用非强制的 `git worktree remove` 和 `git branch -d`。清理失败不影响已完成的推送。
+- 内部流水线核对本次压缩合并的源提交，再回收工作树并保留源分支。重试只回收仍在初始提交的干净目录。独立合并、撤销每次使用新名称，失败时保留现场。
+- 在「设置 → 系统 → 工作树」按项目查看内部任务和外部工作树。领先数基于本机远端跟踪引用，大小为普通文件逻辑大小，跳过软链接，实际释放空间可能不同。
 
 ### 3.5 刷新本地镜像(随时,永远 ff-only)
 
@@ -226,11 +227,7 @@ AutoForge 的 L0 串行合并锁 + L1 合并前 merge dev 是同一套"先对齐
    ```
    AutoForge 的 L1 合并已在用 rerere,开启后人机解法风格一致。
 
-2. **依赖别每棵树重装**:
-   - Rust:所有 worktree 共享一份 target——`export CARGO_TARGET_DIR=~/.cache/autoforge-target`
-     (写进 shell profile),省磁盘省编译。
-   - Node:新树 `node_modules` 可软链主仓(依赖未变时)或用 pnpm。
-     注意 AutoForge 的 `core/dep_cache.rs` 只服务它自建的 worktree,**你的个人 worktree 依赖自己管**。
+2. **按需共享依赖**。建树时若主仓有现成实目录、目标已忽略且不存在，`wt-cache.sh` 对比两边的 npm 清单和锁文件、Rust 锁文件，分别链接可复用的 `node_modules` 与 `src-tauri/target`。已有 `CARGO_TARGET_DIR` 时尊重该设置。共享目录可写，升级依赖、执行清空缓存或需要独立构建时用 `AUTOFORGE_SHARE_CACHE=0` 建树。已有链接先确认目标再仅解除链接，勿递归删除共享目录。
 
 3. **分支命名留出处**:`feat/<主题>`、`fix/<主题>`;避免与 AutoForge 自动建的 CR 分支
    (用 CR id 命名)撞名。
@@ -332,27 +329,11 @@ push 白名单(`restrictions`)。本地 `land` 与服务端 required checks 形�
 
 ## 9. 脚本附录(`scripts/branch/`)
 
-> 真源是 `scripts/branch/` 下的实际文件;此处全文便于审阅与查阅。改脚本后请同步本节。
+> 真源是 `scripts/branch/` 下的实际文件;此处列出入口与关键检查。改脚本后请同步本节。
 
-### 9.1 `wt-new.sh` — 建隔离 worktree
+### 9.1 建树与依赖
 
-```bash
-#!/usr/bin/env bash
-# wt-new <任务名> —— 从最新 origin/<dev> 建一棵隔离 worktree + feature 分支,打印其路径。
-set -euo pipefail
-DEV="${AUTOFORGE_DEV_BRANCH:-dev}"
-NAME="${1:-}"; [ -z "$NAME" ] && NAME="task-$(date +%m%d-%H%M%S)"
-SLUG=$(printf '%s' "$NAME" | tr ' /' '--' | tr -cd 'A-Za-z0-9._-')
-[ -z "$SLUG" ] && SLUG="task-$(date +%m%d-%H%M%S)"
-COMMON=$(git rev-parse --path-format=absolute --git-common-dir); MAIN=$(dirname "$COMMON")
-WTDIR="${AUTOFORGE_WT_DIR:-$(dirname "$MAIN")/$(basename "$MAIN")-wt}"; mkdir -p "$WTDIR"
-DEST="$WTDIR/$SLUG"
-[ -e "$DEST" ] && { echo "✗ 目标已存在: $DEST" >&2; exit 1; }
-git -C "$MAIN" fetch origin "$DEV" >&2
-git -C "$MAIN" worktree add "$DEST" -b "feat/$SLUG" "origin/$DEV" >&2
-echo "✓ 已创建 worktree: $DEST(分支 feat/$SLUG,基点 origin/$DEV)" >&2
-printf '%s\n' "$DEST"   # stdout 只输出纯路径,便于捕获
-```
+入口为 [wt-new.sh](scripts/branch/wt-new.sh)，建树成功后自动调用 [wt-cache.sh](scripts/branch/wt-cache.sh)。详见 §6。
 
 ### 9.2 `preland.sh` — 落地前强校验
 
@@ -386,52 +367,11 @@ git rev-parse -q --verify "origin/$DEV" >/dev/null && {
 [ "$fail" = 0 ] && { note "✅ preland 通过"; exit 0; } || { note "❌ preland 未通过"; exit 1; }
 ```
 
-### 9.3 `land.sh` — 落地到 origin/dev
+### 9.3 落地与回收
 
-```bash
-#!/usr/bin/env bash
-# land —— preland 强校验 + rebase-then-push + 拒绝即重试。
-set -euo pipefail
-DEV="${AUTOFORGE_DEV_BRANCH:-dev}"; HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CUR=$(git branch --show-current)
-[ -z "$CUR" ] && { echo "✗ detached HEAD"; exit 1; }
-[ "$CUR" = "$DEV" ] && { echo "✗ 你在 $DEV 上,需从 feature 分支 land"; exit 1; }
-[ -n "$(git status --porcelain)" ] && { echo "✗ 工作树有未提交改动,先 commit"; exit 1; }
-git fetch origin "$DEV"
-git rebase "origin/$DEV" || { echo "⚠️ 冲突,解决后 git rebase --continue 再重跑 land"; exit 1; }
-bash "$HERE/preland.sh" || { echo "✗ preland 未过,已中止(未 push)"; exit 1; }
-for i in 1 2 3 4 5; do
-  git push origin "HEAD:$DEV" && { echo "✅ 已落地 origin/$DEV"; exit 0; }
-  echo "↻ origin/$DEV 被推进,自动 rebase 重试 ($i/5)…"
-  git fetch origin "$DEV"
-  git rebase "origin/$DEV" || { echo "⚠️ 重试冲突,解决后 git rebase --continue 再 land"; exit 1; }
-  bash "$HERE/preland.sh" || { echo "✗ rebase 后 preland 未过,已中止"; exit 1; }
-done
-echo "✗ 连续 5 次被抢先,稍后重试"; exit 1
-```
+[land.sh](scripts/branch/land.sh) 校验并推送后调用 [wt-clean.py](scripts/branch/wt-clean.py)。[wt-clean.sh](scripts/branch/wt-clean.sh) 只重试带落地记录的工作树。详见 §3.4。
 
-### 9.4 `wt-clean.sh` — 清理已落地的 worktree
-
-```bash
-#!/usr/bin/env bash
-# wt-clean —— 仅删:工作树干净 且 origin/<dev>..HEAD 为 0(已落地)的个人 worktree。绝不删主仓/未落地树。
-set -euo pipefail
-DEV="${AUTOFORGE_DEV_BRANCH:-dev}"
-COMMON=$(git rev-parse --path-format=absolute --git-common-dir); MAIN=$(dirname "$COMMON")
-git -C "$MAIN" fetch origin "$DEV" >/dev/null 2>&1 || true
-git -C "$MAIN" worktree list --porcelain | awk '/^worktree /{print $2}' | while read -r WT; do
-  [ "$WT" = "$MAIN" ] && continue
-  BR=$(git -C "$WT" branch --show-current 2>/dev/null || echo "")
-  DIRTY=$(git -C "$WT" status --porcelain 2>/dev/null || echo "x")
-  AHEAD=$(git -C "$WT" rev-list --count "origin/$DEV..HEAD" 2>/dev/null || echo "?")
-  if [ -z "$DIRTY" ] && [ "$AHEAD" = "0" ]; then
-    echo "🧹 prune $WT ($BR)"; git -C "$MAIN" worktree remove "$WT"
-    [ -n "$BR" ] && git -C "$MAIN" branch -D "$BR" 2>/dev/null || true
-  else
-    echo "✋ keep  $WT (分支=$BR, 未落地提交=$AHEAD, 有改动=$([ -n "$DIRTY" ] && echo 是 || echo 否))"
-  fi
-done
-```
+运行 `bash scripts/branch/test-worktrees.sh` 可用临时仓库和本地裸远端验证自动回收、并行保护、离线保护和缓存复用。
 
 > `session_start.py`(SessionStart 指引)与 `guard.py`(PreToolUse 硬拦截)较长,见
 > `scripts/branch/` 实际文件;其规则已在 §8 完整列出。

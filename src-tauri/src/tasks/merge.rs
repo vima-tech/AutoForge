@@ -115,12 +115,10 @@ async fn land_on_dev(
         project.branch_dev.clone()
     };
 
-    let tmp_branch = format!("autoforge/merge-{}", cr_id);
-    let tmp_path = format!("{}/.merge-{}", worktrees_base(), cr_id);
-    // Clear any stale worktree/branch left by a previous failed attempt.
-    let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
-    let _ = git.run(&["worktree", "prune"]).await;
-    let _ = git.run(&["branch", "-D", &tmp_branch]).await;
+    // 每次尝试使用独立名称，不能覆盖上次推送失败保留的本地分支。
+    let attempt = uuid::Uuid::new_v4();
+    let tmp_branch = format!("autoforge/merge-{cr_id}-{attempt}");
+    let tmp_path = format!("{}/.merge-{cr_id}-{attempt}", worktrees_base());
 
     let (wc, _, we) = git
         .run(&["worktree", "add", "-b", &tmp_branch, &tmp_path, &base])
@@ -138,10 +136,7 @@ async fn land_on_dev(
         .await
         .unwrap_or((-1, String::new(), "git not available".to_string()));
     if mc != 0 {
-        // --squash sets no MERGE_HEAD; reset hard to restore the tmp branch.
-        let _ = tmp_git.run(&["reset", "--hard", "HEAD"]).await;
-        let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
-        let _ = git.run(&["branch", "-D", &tmp_branch]).await;
+        info!("合并失败，保留本次工作树 {tmp_path}");
         return Err((mc, me));
     }
     // Nothing staged ⇒ already in origin/<dev>; skip the (empty) commit and let the
@@ -165,34 +160,24 @@ async fn land_on_dev(
             .await
             .unwrap_or((-1, String::new(), "git not available".to_string()));
         if cc2 != 0 {
-            let _ = tmp_git.run(&["reset", "--hard", "HEAD"]).await;
-            let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
-            let _ = git.run(&["branch", "-D", &tmp_branch]).await;
+            info!("提交失败，保留本次工作树 {tmp_path}");
             return Err((cc2, ce2));
         }
     }
 
     // Capture the squash commit SHA before teardown (empty when nothing staged ⇒ no
     // CR-specific commit). This is what `tasks/revert.rs` reverts on origin/<dev>.
-    let merge_sha = if nothing_staged {
-        String::new()
-    } else {
-        match tmp_git.run(&["rev-parse", "HEAD"]).await {
-            Ok((0, out, _)) => out.trim().to_string(),
-            _ => String::new(),
-        }
-    };
-
     // Push the merge to origin/<dev>. This is what makes it durable, since the
     // throwaway worktree and temp branch are removed immediately after.
-    let push_target = format!("HEAD:{}", project.branch_dev);
+    let pushed = tmp_git.run_str(&["rev-parse", "--verify", "HEAD"]).await
+        .map_err(|err| (-1, err.to_string()))?;
+    let push_target = format!("{}:refs/heads/{}", pushed, project.branch_dev);
     let (pc, _, pe) = tmp_git
         .run(&["push", "origin", &push_target])
         .await
         .unwrap_or((-1, String::new(), "git not available".to_string()));
     if pc != 0 {
-        // Keep the temp branch as a recoverable backup; only drop the worktree dir.
-        let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
+        info!("推送失败，保留本次工作树 {tmp_path}");
         return Err((
             pc,
             format!(
@@ -204,9 +189,8 @@ async fn land_on_dev(
 
     // Success: tear down the throwaway worktree + temp branch. Local dev stays
     // put; the user adopts the change via the in-app "同步更新" (ff-only pull).
-    let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
-    let _ = git.run(&["branch", "-D", &tmp_branch]).await;
-    Ok(merge_sha)
+    crate::core::worktrees::retire_pushed(git, &tmp_path, &tmp_branch, &pushed).await;
+    Ok(if nothing_staged { String::new() } else { pushed })
 }
 
 /// Result of bringing `dev` into the CR worktree branch before landing.
@@ -1387,9 +1371,10 @@ async fn land_core(
 
     // 项目包只合入二审所见的不可变提交，避免分支在校验和实际合并之间前进。
     let mut approved_session = session.clone();
-    if let Some(sha) = crate::commands::incubation::pipeline::verify_head(db, cr_id).await? {
-        approved_session.branch_name = sha;
-    }
+    approved_session.branch_name = match crate::commands::incubation::pipeline::verify_head(db, cr_id).await? {
+        Some(sha) => sha,
+        None => git.run_str(&["rev-parse", "--verify", &format!("refs/heads/{}^{{commit}}", session.branch_name)]).await?,
+    };
     let merge_commit = match land_on_dev(
         &git,
         project,
@@ -1428,26 +1413,25 @@ async fn land_core(
         }
     };
 
-    finalize_merged(db, tx, sink, &git, session, cr, merge_commit).await
+    finalize_merged(db, tx, sink, session, cr, merge_commit).await?;
+    if let Err(err) = crate::core::worktrees::retire(
+        &git, &session.worktree_path, &session.branch_name, &approved_session.branch_name,
+    ).await {
+        info!("已合并，保留工作树 {}: {err}", session.worktree_path);
+    }
+    Ok(())
 }
 
-/// 落地成功后的统一收尾：删 worktree、置 merged、终止预览、发事件、入队安全审计、Innate 后台沉淀。
+/// 落地成功后的统一收尾：置 merged、终止预览、发事件、入队安全审计、Innate 后台沉淀。
 async fn finalize_merged(
     db: &Db,
     tx: &JobSender,
     sink: &std::sync::Arc<dyn crate::core::event::EventSink>,
-    git: &GitProxy,
     session: &crate::models::worktree::WorktreeSession,
     cr: &crate::models::change_request::ChangeRequest,
     merge_commit: String,
 ) -> Result<()> {
     let cr_id = cr.id.as_str();
-
-    if std::path::Path::new(&session.worktree_path).exists() {
-        let _ = git
-            .run(&["worktree", "remove", "--force", &session.worktree_path])
-            .await;
-    }
 
     set_status(db, cr_id, &cr.issue_id, "merged").await?;
 
@@ -1703,6 +1687,40 @@ mod tests {
             .output()
             .unwrap();
         String::from_utf8(out.stdout).unwrap().trim().parse().unwrap()
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn isolated_land_keeps_failed_push_and_retires_only_the_retry() {
+        if !crate::core::platform::has_executable("lsof") { return; }
+        let (repo, wt) = setup("retry");
+        let base = repo.parent().unwrap();
+        git(base, &["init", "--bare", "-q", "origin"]);
+        let origin = base.join("origin");
+        git(&repo, &["remote", "add", "origin", origin.to_str().unwrap()]);
+        git(&repo, &["push", "-q", "origin", "dev"]);
+        git(&repo, &["checkout", "-q", "dev"]);
+        std::fs::write(wt.join("new.txt"), "preserved").unwrap();
+        git(&wt, &["add", "."]);
+        git(&wt, &["commit", "-qm", "feature"]);
+        let g = GitProxy::new(repo.to_str().unwrap());
+        let project = dummy_project(repo.to_str().unwrap());
+        let session = dummy_session(wt.to_str().unwrap(), "cr");
+        let id = uuid::Uuid::new_v4().to_string();
+        std::fs::rename(&origin, base.join("offline")).unwrap();
+        let run = || land_on_dev(&g, &project, &session, &id, true, "land");
+        assert!(run().await.is_err());
+        let all = crate::core::worktrees::linked(&g).await.unwrap();
+        let saved = all.iter().find(|w| w.branch.starts_with("autoforge/merge-")).unwrap();
+        std::fs::rename(base.join("offline"), &origin).unwrap();
+        let landed = run().await.unwrap();
+        assert_eq!(g.run_str(&["rev-parse", "origin/dev"]).await.unwrap(), landed);
+        assert!(!repo.join("new.txt").exists());
+        let after = crate::core::worktrees::linked(&g).await.unwrap();
+        assert_eq!(after.len(), 2);
+        assert!(after.iter().any(|w| w.path == saved.path && w.head == saved.head));
+        git(&repo, &["worktree", "remove", &saved.path]);
+        std::fs::remove_dir_all(base).unwrap();
     }
 
     /// Fast-path land squashes the CR branch (multiple impl commits) into a SINGLE

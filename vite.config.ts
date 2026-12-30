@@ -1,4 +1,5 @@
-import { defineConfig } from "vite";
+import { realpathSync } from "node:fs";
+import { defineConfig, searchForWorkspaceRoot } from "vite";
 import react from "@vitejs/plugin-react";
 
 const host = process.env.TAURI_DEV_HOST;
@@ -10,6 +11,8 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: {
+    // 共享依赖时字体 CSS 会解析到主仓。仅追加字体包目录，保持工作区边界。
+    fs: { allow: [searchForWorkspaceRoot(process.cwd()), realpathSync("node_modules/lxgw-wenkai-webfont")] },
     port: devPort,
     strictPort: true,
     host: host || false,

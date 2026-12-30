@@ -21,8 +21,10 @@ if [ -e "$DEST" ]; then
   exit 1
 fi
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 git -C "$MAIN" fetch origin "$DEV" >&2
 git -C "$MAIN" worktree add "$DEST" -b "feat/$SLUG" "origin/$DEV" >&2
+bash "$HERE/wt-cache.sh" "$MAIN" "$DEST" || echo "缓存未连接，可在工作树内单独安装" >&2
 echo "✓ 已创建 worktree: $DEST(分支 feat/$SLUG,基点 origin/$DEV)" >&2
 echo "  接下来:EnterWorktree path=$DEST,之后所有编辑都在该树内。" >&2
 # stdout 只输出纯路径,便于脚本/agent 捕获

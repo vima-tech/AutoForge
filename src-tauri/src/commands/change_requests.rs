@@ -1441,9 +1441,11 @@ async fn cleanup_cr_worktrees(db: &crate::db::Db, cr: &ChangeRequest) {
             let git = GitProxy::new(&repo);
             for s in &sessions {
                 if std::path::Path::new(&s.worktree_path).exists() {
-                    let _ = git
-                        .run(&["worktree", "remove", "--force", &s.worktree_path])
-                        .await;
+                    if let Err(err) = crate::core::worktrees::retire(
+                        &git, &s.worktree_path, &s.branch_name, s.base_commit.as_deref().unwrap_or(""),
+                    ).await {
+                        tracing::info!("保留工作树 {}: {err}", s.worktree_path);
+                    }
                 }
             }
         }

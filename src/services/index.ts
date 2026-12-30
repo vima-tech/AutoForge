@@ -178,6 +178,11 @@ export interface ChangeRequest {
   merge_commit_message: string | null;
   target_branch: string; created_at: string; updated_at: string;
 }
+export interface WorktreeInfo {
+  path: string; branch: string; internal: boolean;
+  task: string | null; session: string | null; state: string;
+  ahead: number | null; bytes: number | null;
+}
 export interface WorktreeSession {
   id: string; change_request_id: string; worktree_path: string;
   branch_name: string; status: string; prompt_snapshot: string | null;
@@ -656,6 +661,8 @@ export const getChangeRequest = (id: string) =>
 // 按需求 id 取其最新 CR：左栏分批加载后从总账下钻到未载入的 CR 时按需补拉单条。
 export const getChangeRequestByIssue = (issueId: string) =>
   ipc<ChangeRequest | null>('get_change_request_by_issue', { issueId });
+export const listProjectWorktrees = (projectId: string) =>
+  ipc<WorktreeInfo[]>('list_project_worktrees', { projectId });
 export const getWorktreeSession = (crId: string) =>
   ipc<WorktreeSession | null>('get_worktree_session', { crId });
 // 代码 Agent 执行日志：列表只拿元信息，详情按 id 拉完整 stdout/stderr。

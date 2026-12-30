@@ -21,3 +21,4 @@ pub mod security;
 pub mod stack;
 pub mod trace;
 pub mod vision;
+pub mod worktrees;

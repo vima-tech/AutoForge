@@ -26,9 +26,13 @@ if ! bash "$HERE/preland.sh"; then
 fi
 
 for i in 1 2 3 4 5; do
-  if git push origin "HEAD:$DEV"; then
-    echo "✅ 已落地 origin/$DEV(分支 $CUR)。确认远端无误后再 'bash scripts/branch/wt-clean.sh' 清理本 worktree。"
-    exit 0
+  SHA=$(git rev-parse HEAD)
+  if git push origin "$SHA:refs/heads/$DEV"; then
+    echo "✅ 已落地 origin/$DEV(分支 $CUR)。"
+    # exec 关闭脚本文件并释放本进程的 cwd。清理失败不改变已推送的结果。
+    WT=$(git rev-parse --show-toplevel)
+    cd "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
+    exec bash -c 'python3 "$@" || echo "清理未完成，已保留工作树" >&2' _ "$HERE/wt-clean.py" "$WT" "$CUR" "$SHA"
   fi
   echo "↻ origin/$DEV 又被推进,自动 fetch+rebase 重试 ($i/5)…"
   git fetch origin "$DEV"

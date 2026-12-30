@@ -87,6 +87,26 @@ async fn headless_rpc_and_events_share_one_owner_runtime() -> anyhow::Result<()>
         .json()
         .await?;
     let pid = &project["id"];
+    // Both kinds of worktree are discoverable through the same authenticated API.
+    let git = |args: &[&str]| -> anyhow::Result<()> {
+        let output = std::process::Command::new("git").current_dir(&repo).args(args).output()?;
+        anyhow::ensure!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        Ok(())
+    };
+    git(&["init", "-b", "dev"])?;
+    git(&["-c", "user.name=test", "-c", "user.email=test@local", "commit", "--allow-empty", "-m", "base"])?;
+    let external = temp.path().join("task one");
+    let internal = temp.path().join("worktrees/cr1-i1");
+    git(&["worktree", "add", "-b", "feat/example", external.to_str().unwrap()])?;
+    git(&["worktree", "add", "-b", "autoforge/cr1-i1", internal.to_str().unwrap()])?;
+    std::fs::write(external.join("draft.txt"), "draft")?;
+    let trees: Vec<Value> = rpc("list_project_worktrees")
+        .json(&json!({"projectId":pid})).send().await?.error_for_status()?.json().await?;
+    assert_eq!(trees.len(), 2);
+    assert!(trees.iter().any(|t| t["internal"] == true && t["state"] == "干净"));
+    assert!(trees.iter().any(|t| t["internal"] == false && t["branch"] == "feat/example"
+        && t["state"] == "有未提交改动" && t["bytes"].as_u64().unwrap() >= 5));
+
     let preview: Value = rpc("preview_incubation_import")
         .json(&json!({"projectId":pid,"files":[{"name":"input.csv"}]}))
         .send()

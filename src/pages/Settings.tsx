@@ -5,6 +5,7 @@ import Modal, { ConfirmDialog } from '../components/Modal';
 import Callout from '../components/Callout';
 import { Avatar } from '../components/Avatar';
 import { refreshAgents } from '../agents-store';
+import WorktreeSettings from './WorktreeSettings';
 import Select from '../components/Select';
 import { fmtFull } from '../utils/datetime';
 import {
@@ -3452,6 +3453,7 @@ const SET_GROUPS: { group: string; items: { id: string; name: string; ic: string
   {
     group: '系统', // 运维：更新/备份 → 偏好：外观/快捷键 → 关于
     items: [
+      { id: 'worktrees',   name: '工作树',       ic: 'folder' },
       { id: 'selfupdate',  name: '同步更新',     ic: 'refresh' },
       { id: 'backup',      name: '配置备份',     ic: 'download' },
       { id: 'theme',       name: '主题设置',     ic: 'palette' },
@@ -3535,6 +3537,7 @@ export default function SettingsPage({
           {sec === 'concurrency' && <ConcurrencySettings />}
           {sec === 'codeagent'   && <CodeAgentSettings />}
           {sec === 'codeskills'  && <CodeAgentSkillSettings />}
+          {sec === 'worktrees'   && <WorktreeSettings />}
           {sec === 'selfupdate'  && <SelfUpdateSettings />}
           {sec === 'backup'      && <BackupSettings />}
           {sec === 'knowledge'   && <KnowledgeSettings />}
@@ -3546,7 +3549,7 @@ export default function SettingsPage({
           {sec === 'notify'      && <NotifySettings />}
           {sec === 'gating'      && <GatingSettings />}
           {sec === 'about'       && <AboutSettings />}
-          {!['theme','shortcuts','llm','tools','roles','concurrency','codeagent','codeskills','selfupdate','backup','knowledge','security','asr','miniapp','autosupply','webhook','notify','gating','about'].includes(sec) && (
+          {!['theme','shortcuts','llm','tools','roles','concurrency','codeagent','codeskills','worktrees','selfupdate','backup','knowledge','security','asr','miniapp','autosupply','webhook','notify','gating','about'].includes(sec) && (
             <div className="empty" style={{ height: '100%' }}>
               <Icon name={cur.ic} /><div>{cur.name}</div>
             </div>

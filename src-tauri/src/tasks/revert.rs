@@ -70,12 +70,10 @@ async fn revert_on_dev(
         project.branch_dev.clone()
     };
 
-    let tmp_branch = format!("autoforge/revert-{}", cr_id);
-    let tmp_path = format!("{}/.revert-{}", worktrees_base(), cr_id);
-    // Clear any stale worktree/branch left by a previous failed attempt.
-    let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
-    let _ = git.run(&["worktree", "prune"]).await;
-    let _ = git.run(&["branch", "-D", &tmp_branch]).await;
+    // 每次尝试使用独立名称，不能覆盖上次推送失败保留的本地分支。
+    let attempt = uuid::Uuid::new_v4();
+    let tmp_branch = format!("autoforge/revert-{cr_id}-{attempt}");
+    let tmp_path = format!("{}/.revert-{cr_id}-{attempt}", worktrees_base());
 
     let (wc, _, we) = git
         .run(&["worktree", "add", "-b", &tmp_branch, &tmp_path, &base])
@@ -94,18 +92,19 @@ async fn revert_on_dev(
         .unwrap_or((-1, String::new(), "git not available".to_string()));
     if rc != 0 {
         let _ = tmp_git.run(&["revert", "--abort"]).await;
-        let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
-        let _ = git.run(&["branch", "-D", &tmp_branch]).await;
+        info!("revert 失败，保留本次工作树 {tmp_path}");
         return Err((rc, re));
     }
 
-    let push_target = format!("HEAD:{}", project.branch_dev);
+    let pushed = tmp_git.run_str(&["rev-parse", "--verify", "HEAD"]).await
+        .map_err(|err| (-1, err.to_string()))?;
+    let push_target = format!("{}:refs/heads/{}", pushed, project.branch_dev);
     let (pc, _, pe) = tmp_git
         .run(&["push", "origin", &push_target])
         .await
         .unwrap_or((-1, String::new(), "git not available".to_string()));
     if pc != 0 {
-        let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
+        info!("推送失败，保留本次工作树 {tmp_path}");
         return Err((
             pc,
             format!(
@@ -115,8 +114,7 @@ async fn revert_on_dev(
         ));
     }
 
-    let _ = git.run(&["worktree", "remove", "--force", &tmp_path]).await;
-    let _ = git.run(&["branch", "-D", &tmp_branch]).await;
+    crate::core::worktrees::retire_pushed(git, &tmp_path, &tmp_branch, &pushed).await;
     Ok(())
 }
 
