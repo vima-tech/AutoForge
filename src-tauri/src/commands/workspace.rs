@@ -1,7 +1,6 @@
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
-use tauri::State;
 use tracing::info;
 
 pub const AUTOFORGE_DIR: &str = ".autoforge";
@@ -62,10 +61,10 @@ fn ensure_within_workspace(base: &Path, target: &Path) -> Result<(), String> {
     }
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn ensure_workspace_dirs(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")
@@ -92,10 +91,10 @@ pub async fn ensure_workspace_dirs(
     Ok(())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_workspace_files(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<WorkspaceFile>, String> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")
@@ -230,11 +229,11 @@ pub async fn delete_workspace_path(
     Ok(())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn read_workspace_file(
     project_id: String,
     rel_path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")
@@ -262,11 +261,11 @@ pub async fn read_workspace_file(
 /// 撤销 AI 触发的工作区文件写入（#2）：删除 `.autoforge/` 下由 Agent 写入的文件。
 /// 路径强校验在 `.autoforge/docs|specs|deliverables` 内（delete_workspace_path 内部已校），
 /// 供会议室 file_written 块的「撤销」按钮调用。文件不存在视为已撤销（幂等）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn undo_workspace_file(
     project_id: String,
     rel_path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let row: Option<(String,)> = sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")
         .bind(&project_id)
@@ -277,12 +276,12 @@ pub async fn undo_workspace_file(
     delete_workspace_path(&repo_path, &rel_path).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn write_workspace_file(
     project_id: String,
     rel_path: String,
     content: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<WorkspaceFile, String> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")

@@ -8,7 +8,6 @@
 //! `core::event::emit` 这一传输适配层在广播之后顺手调用（遵守 CLAUDE.md 铁律 #1/#3）。
 
 use serde::Serialize;
-use tauri::State;
 use uuid::Uuid;
 
 use crate::core::event::AppEvent;
@@ -180,9 +179,9 @@ pub struct NotificationInbox {
     pub unread: i64,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_notifications(
-    state: State<'_, AppState>,
+    state: &AppState,
     limit: Option<i64>,
 ) -> Result<NotificationInbox, String> {
     reconcile_stale(&state.db).await?;
@@ -191,15 +190,15 @@ pub async fn list_notifications(
     Ok(NotificationInbox { items, unread })
 }
 
-#[tauri::command]
-pub async fn unread_notification_count(state: State<'_, AppState>) -> Result<i64, String> {
+#[autoforge_macros::command]
+pub async fn unread_notification_count(state: &AppState) -> Result<i64, String> {
     reconcile_stale(&state.db).await?;
     count_unread(&state.db).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn mark_notification_read(
-    state: State<'_, AppState>,
+    state: &AppState,
     id: String,
 ) -> Result<(), String> {
     sqlx::query("UPDATE notifications SET read = 1 WHERE id = ?")
@@ -210,8 +209,8 @@ pub async fn mark_notification_read(
     Ok(())
 }
 
-#[tauri::command]
-pub async fn mark_all_notifications_read(state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn mark_all_notifications_read(state: &AppState) -> Result<(), String> {
     sqlx::query("UPDATE notifications SET read = 1 WHERE read = 0")
         .execute(&state.db)
         .await

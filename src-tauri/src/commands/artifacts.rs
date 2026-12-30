@@ -7,7 +7,6 @@ use crate::state::AppState;
 use base64::Engine as _;
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
-use tauri::State;
 use uuid::Uuid;
 
 const DELIVERABLES_DIR: &str = ".autoforge/deliverables";
@@ -44,11 +43,11 @@ fn safe(s: &str) -> String {
     }
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_delivery_artifacts(
     project_id: String,
     node: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<DeliveryArtifact>, String> {
     match node {
         Some(n) => sqlx::query_as::<_, DeliveryArtifact>(
@@ -69,14 +68,14 @@ pub async fn list_delivery_artifacts(
     }
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn import_delivery_artifact(
     project_id: String,
     node: String,
     file_name: String,
     mime: String,
     data_base64: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<DeliveryArtifact, String> {
     let repo = repo_path(&state.db, &project_id).await?;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -122,11 +121,11 @@ pub async fn import_delivery_artifact(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_delivery_artifact_meta(
     id: String,
     description: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<DeliveryArtifact, String> {
     sqlx::query("UPDATE delivery_artifacts SET description=? WHERE id=?")
         .bind(&description)
@@ -143,11 +142,11 @@ pub async fn update_delivery_artifact_meta(
 
 /// Rename an artifact's display name (`original_name`). The on-disk file keeps its
 /// UUID-prefixed `stored_name` / `rel_path` untouched — only the logical label changes.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn rename_delivery_artifact(
     id: String,
     name: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<DeliveryArtifact, String> {
     let name = name.trim();
     if name.is_empty() {
@@ -169,8 +168,8 @@ pub async fn rename_delivery_artifact(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn delete_delivery_artifact(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_delivery_artifact(id: String, state: &AppState) -> Result<(), String> {
     let row: Option<(String, String)> =
         sqlx::query_as("SELECT project_id, rel_path FROM delivery_artifacts WHERE id=?")
             .bind(&id)
@@ -191,10 +190,10 @@ pub async fn delete_delivery_artifact(id: String, state: State<'_, AppState>) ->
 }
 
 /// Return a base64 data URL for download/preview in the UI.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delivery_artifact_data_url(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let row: Option<(String, String, String)> =
         sqlx::query_as("SELECT project_id, rel_path, mime FROM delivery_artifacts WHERE id=?")
@@ -227,15 +226,7 @@ pub async fn delivery_artifact_data_url(
     Ok(format!("data:{mime};base64,{b64}"))
 }
 
-/// Reveal the artifact in the OS file manager (highlight the file in its folder),
-/// instead of downloading it. Falls back to opening the containing folder.
-#[tauri::command]
-pub async fn reveal_delivery_artifact(
-    id: String,
-    state: State<'_, AppState>,
-    app: tauri::AppHandle,
-) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
+pub async fn delivery_artifact_path(id: String, state: &AppState) -> Result<PathBuf, String> {
     let row: Option<(String, String)> =
         sqlx::query_as("SELECT project_id, rel_path FROM delivery_artifacts WHERE id=?")
             .bind(&id)
@@ -248,16 +239,5 @@ pub async fn reveal_delivery_artifact(
     if !tokio::fs::try_exists(&full).await.unwrap_or(false) {
         return Err("产物文件不存在".to_string());
     }
-    let full_str = full.to_string_lossy().to_string();
-    // Highlight the file inside its folder; if that fails, open the parent folder.
-    if app.opener().reveal_item_in_dir(&full_str).is_err() {
-        let dir = full
-            .parent()
-            .map(|p| p.to_string_lossy().to_string())
-            .ok_or("无法定位产物所在文件夹")?;
-        app.opener()
-            .open_path(dir, None::<&str>)
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    Ok(full)
 }

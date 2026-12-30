@@ -3,43 +3,21 @@
 //! 供前端「取景框（Lens）」界面枚举/装配/懒取上下文条目——即基质设计 §4.1 的三种访问。
 //! 命令保持薄包装：只做「取 state → 调纯 Rust core → 返回」，业务逻辑全在 `core::context`。
 
+use crate::core::event::SharedSink;
 use crate::core::context::{self, ContextRequest};
 use crate::models::context_item::ContextItem;
 use crate::state::AppState;
-use tauri::State;
-
-/// 统一 dispatch 出口（DUAL_HEAD M2 机制的 Tauri 对接点）：前端经此调用注册表里走统一
-/// 契约的命令。**对接层不枚举命令名**（DUAL_HEAD 红线）——此函数只做「建 Ctx → 查全局
-/// 注册表 → 分发」，加/删注册表命令时本函数 diff 为 0。当前注册表含基质只读命令
-/// `ctx.list` / `ctx.assemble` / `ctx.fetch`；M2 逐域迁移时更多命令自动经此可达。
-#[tauri::command]
-pub async fn rpc_dispatch(
-    cmd: String,
-    args: serde_json::Value,
-    state: State<'_, AppState>,
-    app: tauri::AppHandle,
-) -> Result<serde_json::Value, String> {
-    let ctx = crate::core::rpc::Ctx {
-        state: std::sync::Arc::new(state.inner().clone()),
-        sink: std::sync::Arc::new(app),
-        principal: crate::core::rpc::Principal::local_owner(),
-    };
-    crate::core::rpc::global_registry()
-        .dispatch(&cmd, ctx, args)
-        .await
-        .map_err(|e| e.to_string())
-}
 
 /// 枚举一个项目的上下文条目（薄索引元数据；access #1）。
 /// `kinds` 为空 = 不限来源；`limit` 默认 200；`query` 有值 = 标题关键词搜索
 /// （下推 provider 全量召回，结果按 kind 优先级 + 时间排序）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_context_items(
     project_id: String,
     kinds: Option<Vec<String>>,
     limit: Option<i64>,
     query: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ContextItem>, String> {
     let kinds_v = kinds.unwrap_or_default();
     let kinds_ref: Vec<&str> = kinds_v.iter().map(|s| s.as_str()).collect();
@@ -55,13 +33,13 @@ pub async fn list_context_items(
 }
 
 /// 按取景框装配上下文条目（refs 置顶 → kind 优先级 → 预算裁剪；access #1 + §4.2）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn assemble_context(
     project_id: String,
     include: Option<Vec<String>>,
     refs: Option<Vec<String>>,
     budget_bytes: Option<i64>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ContextItem>, String> {
     let req = ContextRequest {
         project_id,
@@ -96,12 +74,12 @@ pub(crate) async fn insert_context_ref_message(
 }
 
 /// 从取景框把一条基质条目引用到指定会议室（用户 pin：让基质条目进入协作对话，可展开取正文）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn cite_context_to_conversation(
     conversation_id: String,
     context_item_id: String,
-    state: State<'_, AppState>,
-    app: tauri::AppHandle,
+    state: &AppState,
+    app: SharedSink,
 ) -> Result<(), String> {
     let item = context::get(&state.db, &context_item_id)
         .await
@@ -119,11 +97,11 @@ pub async fn cite_context_to_conversation(
 }
 
 /// 懒取一条上下文条目正文（大体量来源走 G3 尾部摘要；access #2）。`max_chars` 默认 8192。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn fetch_context_content(
     id: String,
     max_chars: Option<i64>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let item = context::get(&state.db, &id)
         .await

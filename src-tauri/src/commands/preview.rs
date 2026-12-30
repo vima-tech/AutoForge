@@ -2,11 +2,10 @@ use crate::models::change_request::ChangeRequest;
 use crate::models::project::Project;
 use crate::models::worktree::WorktreeSession;
 use crate::state::AppState;
-use tauri::State;
 
 /// Manually (re)apply M5 field masking to a change request's preview database.
-#[tauri::command]
-pub async fn mask_preview_data(cr_id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn mask_preview_data(cr_id: String, state: &AppState) -> Result<(), String> {
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
         .fetch_optional(&state.db)
@@ -42,10 +41,10 @@ pub async fn mask_preview_data(cr_id: String, state: State<'_, AppState>) -> Res
 
 /// M5 — build + run a container preview for a change request (Podman/Docker).
 /// Requires a Dockerfile in the worktree + a container runtime; returns the URL.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn provision_preview_container(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)

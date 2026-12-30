@@ -32,6 +32,6 @@ pub async fn init(db_path: &str) -> Result<Db> {
     sqlx::query("PRAGMA temp_store=MEMORY")
         .execute(&pool)
         .await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    sqlx::migrate!("../migrations").run(&pool).await?;
     Ok(pool)
 }

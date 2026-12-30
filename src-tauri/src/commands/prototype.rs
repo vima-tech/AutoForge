@@ -2,7 +2,6 @@ use crate::models::project::Project;
 use crate::models::prototype::PrototypePrompt;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
-use tauri::State;
 use uuid::Uuid;
 
 /// 一个可作为原型设计依据的核心文档源（孵化台深化 §3.5B）。
@@ -26,11 +25,11 @@ fn est_tokens(text: &str) -> i64 {
 
 /// 汇总一个项目当前所有可作为原型设计依据的核心文档源（P4：设计契约 / 需求 PRD / 技术规格）。
 /// 供前端「关联文档」面板勾选；`generate_prototype_prompt` 再按选中的 `doc_refs` 拼上下文。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_prototype_doc_sources(
     project_id: String,
     draft_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<DocSource>, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
         .bind(&project_id)
@@ -196,12 +195,12 @@ async fn read_existing_pages(repo_path: &str, refs: &[String]) -> String {
     buf
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_prototype_prompts(
     project_id: Option<String>,
     // 给了 draft_id 则只列该大需求的原型（按需求归档；从孵化台跳入时传）。
     draft_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<PrototypePrompt>, String> {
     if let Some(did) = draft_id.as_deref().filter(|s| !s.is_empty()) {
         return sqlx::query_as::<_, PrototypePrompt>(
@@ -229,8 +228,8 @@ pub async fn list_prototype_prompts(
     }
 }
 
-#[tauri::command]
-pub async fn delete_prototype_prompt(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_prototype_prompt(id: String, state: &AppState) -> Result<(), String> {
     sqlx::query("DELETE FROM prototype_prompts WHERE id=?")
         .bind(&id)
         .execute(&state.db)
@@ -240,12 +239,12 @@ pub async fn delete_prototype_prompt(id: String, state: State<'_, AppState>) -> 
 }
 
 /// Refine (manually edit) a generated design prompt.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_prototype_prompt(
     id: String,
     title: String,
     prompt: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<PrototypePrompt, String> {
     sqlx::query("UPDATE prototype_prompts SET title=?, prompt=? WHERE id=?")
         .bind(&title)
@@ -269,7 +268,7 @@ pub async fn update_prototype_prompt(
 }
 
 /// Node 03 — generate a design prompt usable directly in OpenDesign / Stitch / Claude Design.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn generate_prototype_prompt(
     project_id: String,
     issue_id: Option<String>,
@@ -280,7 +279,7 @@ pub async fn generate_prototype_prompt(
     design_mode: Option<String>,
     // design_mode='existing' 时选中的现有页面组件仓库相对路径。
     existing_page_refs: Option<Vec<String>>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<PrototypePrompt, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
         .bind(&project_id)
@@ -600,21 +599,21 @@ async fn load_opendesign_settings(state: &AppState) -> OpenDesignSettings {
     }
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_opendesign_settings(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<OpenDesignSettings, String> {
     Ok(load_opendesign_settings(&state).await)
 }
 
 /// 保存 OpenDesign 启动配置。三者均可为空：命令空=自动模式，repo_path 空=自动探测/克隆，
 /// URL 空=自动模式下由 `tools-dev status` 解析。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_opendesign_settings(
     command: String,
     url: String,
     repo_path: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<OpenDesignSettings, String> {
     write_setting(&state, "opendesign.command", command.trim()).await?;
     write_setting(&state, "opendesign.url", url.trim()).await?;
@@ -925,8 +924,8 @@ async fn launch_opendesign_custom(cfg: &OpenDesignSettings) -> Result<String, St
 ///
 /// - 未配置自定义命令（默认）→ 自动模式：检测已有检出/克隆 → install → `tools-dev start web`。
 /// - 配置了自定义命令 → 自定义模式：执行该命令并轮询 `url`。
-#[tauri::command]
-pub async fn launch_opendesign(state: State<'_, AppState>) -> Result<String, String> {
+#[autoforge_macros::command]
+pub async fn launch_opendesign(state: &AppState) -> Result<String, String> {
     let cfg = load_opendesign_settings(&state).await;
     if cfg.command.trim().is_empty() {
         launch_opendesign_auto(&state, &cfg).await
@@ -936,7 +935,7 @@ pub async fn launch_opendesign(state: State<'_, AppState>) -> Result<String, Str
 }
 
 /// 返回自动启动日志末尾（前端用于排查「拉不起来」时展示原因）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_opendesign_log() -> Result<String, String> {
     Ok(tail(&read_log(), 16000))
 }

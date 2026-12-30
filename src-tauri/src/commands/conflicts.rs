@@ -5,6 +5,7 @@
 //! 解、应用内决策、外部 IDE 解决三路共享同一条 `merge::finalize_resolution` 收尾（提交→测试门
 //! →回代码审核），绝不直接落 dev。所有写 worktree 的操作持 `state::cr_lock` 串行（H2）。
 
+use crate::core::event::SharedSink;
 use crate::core::git::GitProxy;
 use crate::models::change_request::ChangeRequest;
 use crate::models::issue::Issue;
@@ -13,7 +14,6 @@ use crate::models::worktree::WorktreeSession;
 use crate::state::AppState;
 use serde::Serialize;
 use std::collections::HashMap;
-use tauri::{AppHandle, State};
 
 /// 冲突文件里的一个有序片段：上下文（context）或一处冲突（conflict，含两侧/基线）。
 #[derive(Serialize)]
@@ -142,10 +142,10 @@ async fn load_ctx(
 }
 
 /// 读取某 CR 的冲突现场（三方有序段），按需物化冲突态。供应用内逐 hunk 解决器渲染。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_conflict_detail(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConflictDetail, String> {
     let (session, cr, project, _issue) = load_ctx(&state.db, &cr_id).await?;
     // Only a CR actually in conflict has a现场 to materialize; guard so we never run a
@@ -206,12 +206,12 @@ fn path_within(worktree: &str, rel: &str) -> bool {
 /// `files=Some(path→content)`：应用内逐 hunk 决策器拼好的整文件内容，先写盘；`files=None`：
 /// 外部 IDE 已在 worktree 改好盘，直接收尾。两路都走 `finalize_resolution`（提交→测试门→回
 /// 代码审核）。长任务，spawn 到后台，命令立即返回。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn resolve_conflict_manually(
     cr_id: String,
     files: Option<HashMap<String, String>>,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<(), String> {
     // 预校验：必须处于 merge_conflict（避免对非冲突 CR 误触发）。
     let status: Option<String> =
@@ -277,10 +277,8 @@ pub async fn resolve_conflict_manually(
             "AutoForge: 人工解决合并冲突（{} → {}）",
             dev_ref, session.branch_name
         );
-        let sink: std::sync::Arc<dyn crate::core::event::EventSink> =
-            std::sync::Arc::new(app.clone());
         if let Err(e) =
-            crate::tasks::merge::finalize_resolution(&db, &tx, &sink, &session, &cr, &issue, &commit_msg)
+            crate::tasks::merge::finalize_resolution(&db, &tx, &app, &session, &cr, &issue, &commit_msg)
                 .await
         {
             tracing::warn!("resolve_conflict_manually finalize failed for {}: {}", cr_id, e);
@@ -291,11 +289,9 @@ pub async fn resolve_conflict_manually(
 
 /// 外部 IDE 兜底：物化冲突态，并在系统文件管理器中定位 CR worktree，供用户用自己的 IDE 解决。
 /// 解完回应用点「我已在外部解决·复审」(`resolve_conflict_manually(files=None)`)。
-#[tauri::command]
 pub async fn open_conflict_workspace(
     cr_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let (session, cr, project, _issue) = load_ctx(&state.db, &cr_id).await?;
     if cr.status != "merge_conflict" {
@@ -312,10 +308,6 @@ pub async fn open_conflict_workspace(
             crate::tasks::merge::materialize_conflict(&wt, &session.branch_name, &project.branch_dev)
                 .await;
     }
-    use tauri_plugin_opener::OpenerExt;
-    app.opener()
-        .reveal_item_in_dir(&session.worktree_path)
-        .map_err(|e| e.to_string())?;
     Ok(session.worktree_path)
 }
 

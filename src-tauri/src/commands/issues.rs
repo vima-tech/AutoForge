@@ -1,3 +1,4 @@
+use crate::core::event::SharedSink;
 use crate::commands::attachments_common::{
     attachment_path_from_rel, sanitize_file_name, validate_attachment, MAX_ATTACHMENT_BYTES,
 };
@@ -9,13 +10,12 @@ use crate::state::AppState;
 use base64::{engine::general_purpose, Engine as _};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
-use tauri::{AppHandle, State};
 use uuid::Uuid;
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_issues(
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<Issue>, String> {
     // 严重度优先排序（修复优先级倒挂），同级按时间倒序。
     if let Some(pid) = project_id {
@@ -38,8 +38,8 @@ pub async fn list_issues(
     }
 }
 
-#[tauri::command]
-pub async fn get_issue(id: String, state: State<'_, AppState>) -> Result<Option<Issue>, String> {
+#[autoforge_macros::command]
+pub async fn get_issue(id: String, state: &AppState) -> Result<Option<Issue>, String> {
     sqlx::query_as::<_, Issue>("SELECT * FROM issues WHERE id=?")
         .bind(&id)
         .fetch_optional(&state.db)
@@ -73,10 +73,10 @@ pub struct ListIssuesQuery {
 /// status 为空或 "all" 表示不过滤状态；search 为空表示不过滤关键字。
 /// exclude_merged 为 true 时排除「已合并」需求（与功能审计页「显示已合并需求」开关共享，默认隐藏）；
 /// 当显式按 merged 状态筛选时该排除自然失效（status 优先）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_issues_page(
     query: ListIssuesQuery,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<IssuePage, String> {
     use sqlx::{QueryBuilder, Sqlite};
     let ListIssuesQuery { project_id, status, search, exclude_merged, limit, offset, sort_asc } = query;
@@ -158,10 +158,10 @@ pub async fn list_issues_page(
 
 /// 某项目下出现过的所有状态（去重），用于总账的状态筛选 chip——
 /// 不依赖已加载的那一页，仍能列出全部可筛选状态。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_issue_statuses(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<String>, String> {
     sqlx::query_scalar::<_, String>("SELECT DISTINCT status FROM issues WHERE project_id=?")
         .bind(&project_id)
@@ -172,11 +172,11 @@ pub async fn list_issue_statuses(
 
 /// 按状态集合取需求（完整字段），用于「需求审核」队列等有界子集，
 /// 替代为拿少量在产需求而全量加载 issues。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_issues_by_statuses(
     project_id: String,
     statuses: Vec<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<Issue>, String> {
     use sqlx::{QueryBuilder, Sqlite};
     if statuses.is_empty() {
@@ -205,9 +205,9 @@ pub struct ProjectIssueReviewCount {
     pub count: i64,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn count_pending_issue_reviews(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ProjectIssueReviewCount>, String> {
     sqlx::query_as::<_, ProjectIssueReviewCount>(
         "SELECT project_id, COUNT(*) AS count FROM issues \
@@ -386,16 +386,12 @@ pub struct IssueExportResult {
     pub count: i64,
 }
 
-/// 导出总账需求到系统下载目录（CSV / xlsx），返回文件路径与条数。
-#[tauri::command]
+/// Generate the export in memory. The desktop host chooses where to save it.
 pub async fn export_issues(
     query: ExportIssuesQuery,
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<IssueExportResult, String> {
+    state: &AppState,
+) -> Result<(String, Vec<u8>, i64), String> {
     use sqlx::{QueryBuilder, Sqlite};
-    use tauri::Manager;
-    use tauri_plugin_opener::OpenerExt;
 
     let ExportIssuesQuery { project_id, statuses, format, split_by_type } = query;
     let fmt = format.to_lowercase();
@@ -448,20 +444,7 @@ pub async fn export_issues(
         )
     };
 
-    let dir = app
-        .path()
-        .download_dir()
-        .or_else(|_| app.path().temp_dir())
-        .unwrap_or_else(|_| std::env::temp_dir());
-    let dest = dir.join(&file_name);
-    tokio::fs::write(&dest, &bytes)
-        .await
-        .map_err(|e| format!("写入导出文件失败: {}", e))?;
-
-    let dest_str = dest.to_string_lossy().to_string();
-    let _ = app.opener().reveal_item_in_dir(&dest_str);
-
-    Ok(IssueExportResult { path: dest_str, count })
+    Ok((file_name, bytes, count))
 }
 
 /// 需求标题（轻量），按 id 批量取，用于变更请求列表解析标题，
@@ -472,10 +455,10 @@ pub struct IssueTitle {
     pub title: String,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_issue_titles(
     ids: Vec<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<IssueTitle>, String> {
     use sqlx::{QueryBuilder, Sqlite};
     if ids.is_empty() {
@@ -493,10 +476,10 @@ pub async fn list_issue_titles(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_issue_analysis(
     issue_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<IssueAnalysis>, String> {
     sqlx::query_as::<_, IssueAnalysis>("SELECT * FROM issue_analyses WHERE issue_id=?")
         .bind(&issue_id)
@@ -505,11 +488,11 @@ pub async fn get_issue_analysis(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn submit_issue(
     payload: CreateIssue,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<Issue, String> {
     let mode = IntakeMode::from_opt(payload.mode.as_deref());
     let has_bug = payload.repro_steps.is_some()
@@ -557,11 +540,11 @@ pub async fn submit_issue(
 /// at `pending_analysis` forever. A unique key always dispatches, so a transient LLM
 /// failure (or a re-analysis of an already-analyzed issue) recovers in one click.
 /// The status-guarded UPDATE above already idempotently blocks a double-click.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn retry_analysis(
     issue_id: String,
-    _app: AppHandle,
-    state: State<'_, AppState>,
+    _app: SharedSink,
+    state: &AppState,
 ) -> Result<(), String> {
     let updated = sqlx::query(
         "UPDATE issues SET status='pending_analysis', updated_at=datetime('now')
@@ -591,11 +574,11 @@ pub async fn retry_analysis(
 /// 需求审核 补充意见重评：管理员在「待需求审核」阶段提交补充意见，需求带着该意见
 /// 重新分析，再回到需求审核。意见落库到 issues.review_feedback（一次性，被分析任务
 /// 消费后清空）。意见为人工输入，入库前过 has_obvious_injection 防注入。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn reanalyze_with_feedback(
     issue_id: String,
     feedback: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let feedback = feedback.trim().to_string();
     if feedback.is_empty() {
@@ -638,10 +621,10 @@ pub async fn reanalyze_with_feedback(
 /// 搁置态是临时停泊，不进入流水线、不能直接编码——这类需求很可能因项目演进发生变化，
 /// 重新启用时只能走「重新分析」（见 `reactivate_issue`）。仅允许从「待需求审核」「分析失败」
 /// 「分析中」三种尚未落地的需求侧状态进入，避免与运行中/已落地的下游产物脱节。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn defer_issue(
     issue_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let updated = sqlx::query(
         "UPDATE issues SET status='deferred', updated_at=datetime('now')
@@ -665,11 +648,11 @@ pub async fn defer_issue(
 ///   省去重跑分析。搁置需求显式拒绝此模式。
 ///
 /// 重新分析复用 `analysis:<id>:retry:<uuid>` 唯一幂等键，规避稳定键被旧 completed job 去重。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn reactivate_issue(
     issue_id: String,
     mode: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let status: Option<String> = sqlx::query_scalar("SELECT status FROM issues WHERE id=?")
         .bind(&issue_id)
@@ -732,10 +715,10 @@ pub async fn reactivate_issue(
 }
 
 /// 列出某 CR 的测试遥测记录（review_2 合并前自动测试结果）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_cr_test_runs(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<crate::models::test_run::CrTestRun>, String> {
     sqlx::query_as::<_, crate::models::test_run::CrTestRun>(
         "SELECT * FROM cr_test_runs WHERE cr_id=? ORDER BY run_at DESC",
@@ -747,11 +730,11 @@ pub async fn list_cr_test_runs(
 }
 
 /// 人审改 AI 生成的验收标准（acceptance_json，JSON 数组字符串）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_issue_acceptance(
     issue_id: String,
     acceptance_json: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     // 校验是合法 JSON，避免写入脏数据破坏后续解析。
     serde_json::from_str::<serde_json::Value>(&acceptance_json)
@@ -782,10 +765,10 @@ async fn load_issue_attachment(
         .ok_or_else(|| "附件不存在".to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn import_issue_attachment(
     payload: IssueAttachmentUpload,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<IssueAttachment, String> {
     let issue_exists: Option<(String,)> = sqlx::query_as("SELECT id FROM issues WHERE id=?")
         .bind(&payload.issue_id)
@@ -855,10 +838,10 @@ pub async fn import_issue_attachment(
     load_issue_attachment(&state.db, &attachment_id).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_issue_attachments(
     issue_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<IssueAttachment>, String> {
     sqlx::query_as::<_, IssueAttachment>(
         "SELECT * FROM issue_attachments WHERE issue_id=? ORDER BY created_at ASC",
@@ -869,10 +852,10 @@ pub async fn list_issue_attachments(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn issue_attachment_data_url(
     attachment_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let attachment = load_issue_attachment(&state.db, &attachment_id).await?;
     if attachment.kind != "image" {
@@ -890,10 +873,10 @@ pub async fn issue_attachment_data_url(
     ))
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn open_issue_attachment(
     attachment_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let attachment = load_issue_attachment(&state.db, &attachment_id).await?;
     let path = attachment_path_from_rel(&attachment.rel_path)?;
@@ -914,10 +897,10 @@ pub async fn open_issue_attachment(
         .map_err(|e| format!("无法打开附件：{}", e))
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_issue_attachment(
     attachment_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let attachment = load_issue_attachment(&state.db, &attachment_id).await?;
     if let Ok(path) = attachment_path_from_rel(&attachment.rel_path) {
@@ -949,10 +932,10 @@ pub struct LifecycleEvent {
 }
 
 /// 聚合某需求的全链路生命周期事件（按时间升序）。纯只读、跨表 UNION 后在 Rust 里排序。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_issue_lifecycle(
     issue_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<LifecycleEvent>, String> {
     let db = &state.db;
     let mut events: Vec<LifecycleEvent> = Vec::new();

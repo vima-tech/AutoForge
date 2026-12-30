@@ -2,7 +2,6 @@ use crate::models::project::Project;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use tauri::State;
 
 /// 运行配置生成复用「部署官」(deploy) 系统角色的 LLM 绑定。
 const RUN_CONFIG_ROLE: &str = "deploy";
@@ -106,10 +105,10 @@ pub struct RunConfigDraft {
 
 /// 返回项目仓库自动检测出的**应用品类**一句话描述（运行配置页只读展示）。
 /// 纯文件嗅探，不落库；仓库路径为空或未识别 → "未识别"。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn detect_project_category(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
         .bind(&project_id)
@@ -126,10 +125,10 @@ pub async fn detect_project_category(
 }
 
 /// 根据项目仓库的构建文件，让 AI 推断一份「运行配置」草稿返回给前端填表（不落库，由人工审阅后保存）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn ai_generate_run_config(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<RunConfigDraft, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
         .bind(&project_id)

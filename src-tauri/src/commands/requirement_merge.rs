@@ -13,7 +13,6 @@
 use crate::models::change_request::{BatchBindPreview, MergeCandidate};
 use crate::state::AppState;
 use std::collections::{BTreeSet, HashMap};
-use tauri::State;
 
 /// 组内需求数上限：超过视为枢纽未滤净，跳过该组（防滚雪球）。
 /// 人工批量绑定共用此上限（设计评审 D3：真值为 5）。
@@ -363,10 +362,10 @@ pub(crate) async fn load_issue_files(
 }
 
 /// 列出某项目「需求审核」队列里的合并候选组。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_merge_candidates(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<MergeCandidate>, String> {
     // 待需求审核且有分析结果的需求才可合并（analysis_failed 无 spec、无文件信号，排除）。
     let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
@@ -398,10 +397,10 @@ pub async fn list_merge_candidates(
 /// 人工批量绑定预览：给定一组**任意圈选**的需求 id，返回相关度信号 + 上限/风险/确认门。
 /// 前端在「确认绑定」前调它渲染信号条，再据 `requires_confirm` 决定是否需 force 二次确认。
 /// 只读、零副作用、零 LLM 成本（设计评审 D5：取代 Err 字符串协议）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn preview_batch_bind(
     issue_ids: Vec<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<BatchBindPreview, String> {
     // 去重保序。
     let mut seen = std::collections::HashSet::new();

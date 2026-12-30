@@ -1,3 +1,4 @@
+use crate::core::event::SharedSink;
 use crate::intake::{self, gateway, IntakeMode, IntakePayload};
 use crate::models::intake::{
     BulkResult, IntakeConfig, RefineResult, RejectResult, ScanResult, SyncResult,
@@ -6,25 +7,24 @@ use crate::models::intake::{
 use crate::models::issue::{CreateIssue, Issue};
 use crate::state::AppState;
 use std::sync::Arc;
-use tauri::{AppHandle, State};
 use tokio::sync::Mutex;
 use tracing::info;
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
-#[tauri::command]
-pub async fn get_intake_config(state: State<'_, AppState>) -> Result<IntakeConfig, String> {
+#[autoforge_macros::command]
+pub async fn get_intake_config(state: &AppState) -> Result<IntakeConfig, String> {
     sqlx::query_as::<_, IntakeConfig>("SELECT * FROM intake_configs WHERE id='singleton'")
         .fetch_one(&state.db)
         .await
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_intake_config(
     payload: UpdateIntakeConfig,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<IntakeConfig, String> {
     // 克隆跨 await 所需的字段
     let db = state.db.clone();
@@ -75,7 +75,7 @@ async fn restart_webhook(
     db: &crate::db::Db,
     handle_arc: &Arc<Mutex<Option<tokio::task::JoinHandle<()>>>>,
     job_tx: crate::tasks::runner::JobSender,
-    app: AppHandle,
+    app: SharedSink,
 ) {
     let cfg = match sqlx::query_as::<_, IntakeConfig>(
         "SELECT * FROM intake_configs WHERE id='singleton'",
@@ -110,8 +110,8 @@ async fn restart_webhook(
 
 // ── Webhook status ───────────────────────────────────────────────────────────
 
-#[tauri::command]
-pub async fn get_webhook_status(state: State<'_, AppState>) -> Result<WebhookStatus, String> {
+#[autoforge_macros::command]
+pub async fn get_webhook_status(state: &AppState) -> Result<WebhookStatus, String> {
     let db = state.db.clone();
     let webhook_handle = state.webhook_handle.clone();
 
@@ -133,10 +133,10 @@ pub async fn get_webhook_status(state: State<'_, AppState>) -> Result<WebhookSta
 
 // ── GitHub sync ──────────────────────────────────────────────────────────────
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn sync_github_issues(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<SyncResult, String> {
     let db = state.db.clone();
     let job_tx = state.job_tx.clone();
@@ -210,13 +210,13 @@ pub async fn sync_github_issues(
 
 // ── Bulk import ──────────────────────────────────────────────────────────────
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn bulk_import_issues(
     project_id: String,
     format: String,
     content: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<BulkResult, String> {
     let db = state.db.clone();
     let job_tx = state.job_tx.clone();
@@ -236,13 +236,13 @@ pub async fn bulk_import_issues(
 
 /// 从上传的文件（csv/xlsx/xls/ods）批量导入需求。
 /// 文件内容以 base64 传入，按文件名后缀解析为载荷后走统一网关。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn bulk_import_file(
     project_id: String,
     file_name: String,
     data_base64: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<BulkResult, String> {
     use base64::{engine::general_purpose, Engine as _};
 
@@ -273,7 +273,7 @@ pub async fn bulk_import_file(
 async fn run_bulk_payloads(
     db: &crate::db::Db,
     job_tx: &crate::tasks::runner::JobSender,
-    app: &AppHandle,
+    app: &SharedSink,
     payloads: Vec<IntakePayload>,
 ) -> Result<BulkResult, String> {
     let total = payloads.len() as u32;
@@ -299,41 +299,13 @@ async fn run_bulk_payloads(
     Ok(BulkResult { total, imported, skipped, errors })
 }
 
-/// 导出批量导入模板（csv/xlsx），写入系统下载目录并在文件管理器中定位。
-/// 返回写入的文件绝对路径。
-#[tauri::command]
-pub async fn export_bulk_template(format: String, app: AppHandle) -> Result<String, String> {
-    use tauri::Manager;
-    use tauri_plugin_opener::OpenerExt;
-
-    let (file_name, _mime, bytes) = intake::bulk::template_bytes(&format)?;
-
-    // 优先写到下载目录，否则退化到临时目录。
-    let dir = app
-        .path()
-        .download_dir()
-        .or_else(|_| app.path().temp_dir())
-        .unwrap_or_else(|_| std::env::temp_dir());
-    let dest = dir.join(&file_name);
-
-    tokio::fs::write(&dest, &bytes)
-        .await
-        .map_err(|e| format!("写入模板失败: {}", e))?;
-
-    let dest_str = dest.to_string_lossy().to_string();
-    // 在文件管理器中定位（失败不致命）。
-    let _ = app.opener().reveal_item_in_dir(&dest_str);
-
-    Ok(dest_str)
-}
-
 // ── Submit from conversation artifact ───────────────────────────────────────
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn submit_from_artifact(
     payload: CreateIssue,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<Issue, String> {
     let db = state.db.clone();
     let job_tx = state.job_tx.clone();
@@ -367,11 +339,11 @@ pub struct DecideDraftPayload {
 /// - reject：仅把该块标记 `decided="rejected"`，不入库。
 /// 决策写回 `messages.content_json` 持久化，刷新后按钮不再重现、不可重复操作。
 /// 命令保持薄包装，逻辑下沉到 `decide_issue_draft_inner`（不含 Tauri 类型，事件除外）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn decide_issue_draft(
     payload: DecideDraftPayload,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<Option<Issue>, String> {
     let db = state.db.clone();
     let job_tx = state.job_tx.clone();
@@ -386,7 +358,7 @@ fn is_issue_draft(v: &serde_json::Value) -> bool {
 async fn decide_issue_draft_inner(
     db: &crate::db::Db,
     job_tx: &crate::tasks::runner::JobSender,
-    app: &AppHandle,
+    app: &SharedSink,
     payload: DecideDraftPayload,
 ) -> Result<Option<Issue>, String> {
     let decision = payload.decision.trim();
@@ -458,10 +430,10 @@ async fn decide_issue_draft_inner(
 // ── Triage（待整理池）────────────────────────────────────────────────────────
 
 /// 列出待整理池条目（status='triage'）。可按项目过滤。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_triage_issues(
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<Issue>, String> {
     // 严重度优先排序（修复优先级倒挂）：待整理池里 critical/high 浮在最前。
     let res = if let Some(pid) = project_id {
@@ -485,11 +457,11 @@ pub async fn list_triage_issues(
 
 /// 整理若干待整理碎片：triage Agent 补全/分类 → 转入正常流水线（pending_analysis）。
 /// 判为噪音的直接丢弃。**人工触发**，是 triage 池流向流水线的唯一闸门。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn refine_triage(
     issue_ids: Vec<String>,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<RefineResult, String> {
     let mut refined = 0u32;
     let mut discarded = 0u32;
@@ -571,8 +543,8 @@ pub async fn refine_triage(
 }
 
 /// 直接丢弃一条待整理碎片（人工判定为噪音/无效）。
-#[tauri::command]
-pub async fn discard_triage(issue_id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn discard_triage(issue_id: String, state: &AppState) -> Result<(), String> {
     sqlx::query("DELETE FROM issues WHERE id=? AND status='triage'")
         .bind(&issue_id)
         .execute(&state.db)
@@ -587,10 +559,10 @@ pub async fn discard_triage(issue_id: String, state: State<'_, AppState>) -> Res
 /// - `triage` 碎片：尚未进入流水线、无下游数据，直接硬删除。
 /// - 执行中 / 待合并 / 已合并：不动（避免与运行中的 worktree 任务或已落地结果脱节），计入 skipped。
 /// - 其余（待审核/分析中/各类失败/等待）：软归档为 `rejected`，保留记录可回看、规避外键孤儿。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn reject_issues(
     issue_ids: Vec<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<RejectResult, String> {
     let mut r = RejectResult { deleted: 0, rejected: 0, skipped: 0 };
     for id in issue_ids {
@@ -640,12 +612,12 @@ pub async fn reject_issues(
 // ── 工厂自喂料手动触发 ────────────────────────────────────────────────────────
 
 /// 立即对单个项目跑 proposer，提议入 triage 池（安全护栏：永远 Triage）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn run_proposer(
     project_id: String,
     max: Option<u32>,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ScanResult, String> {
     let payloads = crate::intake::proposer::propose(
         &state.db,
@@ -668,10 +640,10 @@ pub async fn run_proposer(
 }
 
 /// 立即跑一轮完整自喂料（扫描 + proposer），全部入 triage 池。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn run_autosupply_now(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ScanResult, String> {
     if state.autosupply_running.load(std::sync::atomic::Ordering::SeqCst) {
         return Err("已有一轮自喂料正在进行".into());
@@ -695,8 +667,8 @@ pub async fn run_autosupply_now(
 
 /// 查询当前是否正有一轮自喂料在跑。前端切页重挂载后据此恢复「运行中」回显——
 /// 状态真源在后端，本地组件状态丢失也不影响。
-#[tauri::command]
-pub async fn autosupply_is_running(state: State<'_, AppState>) -> Result<bool, String> {
+#[autoforge_macros::command]
+pub async fn autosupply_is_running(state: &AppState) -> Result<bool, String> {
     Ok(state
         .autosupply_running
         .load(std::sync::atomic::Ordering::SeqCst))

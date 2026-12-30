@@ -1,7 +1,6 @@
 use crate::models::project::{CloneProject, CreateProject, Project, UpdateProject};
 use crate::state::AppState;
 use std::path::{Path, PathBuf};
-use tauri::State;
 use tokio::process::Command;
 use tokio::time::{timeout, Duration};
 use uuid::Uuid;
@@ -12,8 +11,8 @@ fn overlay_config(mut p: Project) -> Project {
     p
 }
 
-#[tauri::command]
-pub async fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
+#[autoforge_macros::command]
+pub async fn list_projects(state: &AppState) -> Result<Vec<Project>, String> {
     let projects = sqlx::query_as::<_, Project>(
         "SELECT * FROM projects WHERE archived_at IS NULL ORDER BY is_default DESC, created_at DESC",
     )
@@ -24,8 +23,8 @@ pub async fn list_projects(state: State<'_, AppState>) -> Result<Vec<Project>, S
 }
 
 /// 回收站：列出已归档（软删除）的项目。
-#[tauri::command]
-pub async fn list_archived_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
+#[autoforge_macros::command]
+pub async fn list_archived_projects(state: &AppState) -> Result<Vec<Project>, String> {
     let projects = sqlx::query_as::<_, Project>(
         "SELECT * FROM projects WHERE archived_at IS NOT NULL ORDER BY archived_at DESC",
     )
@@ -35,8 +34,8 @@ pub async fn list_archived_projects(state: State<'_, AppState>) -> Result<Vec<Pr
     Ok(projects.into_iter().map(overlay_config).collect())
 }
 
-#[tauri::command]
-pub async fn list_active_projects(state: State<'_, AppState>) -> Result<Vec<Project>, String> {
+#[autoforge_macros::command]
+pub async fn list_active_projects(state: &AppState) -> Result<Vec<Project>, String> {
     let projects = sqlx::query_as::<_, Project>(
         "SELECT * FROM projects WHERE status = 'active' AND archived_at IS NULL ORDER BY is_default DESC, created_at DESC",
     )
@@ -46,10 +45,10 @@ pub async fn list_active_projects(state: State<'_, AppState>) -> Result<Vec<Proj
     Ok(projects.into_iter().map(overlay_config).collect())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_project(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<Project>, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
         .bind(&id)
@@ -194,15 +193,15 @@ async fn fetch_project(id: &str, state: &AppState) -> Result<Project, String> {
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_project(
     payload: CreateProject,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Project, String> {
     let branch_dev = payload.branch_dev.clone().unwrap_or_else(|| "dev".to_string());
     let branch_main = payload.branch_main.clone().unwrap_or_else(|| "main".to_string());
     let description = payload.description.clone().unwrap_or_default();
-    let app = state.inner();
+    let app = state;
 
     // 1) 仓库内身份锚优先：读到合法 id 就尝试挂回历史数据（含已归档项目）。
     if let Some(fid) = read_identity(&payload.repo_path) {
@@ -259,19 +258,19 @@ pub async fn create_project(
     fetch_project(&id, app).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_local_project(
     payload: CreateProject,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Project, String> {
     ensure_local_project_dir(&payload.repo_path, payload.branch_main.as_deref()).await?;
     create_project(payload, state).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn clone_project_from_git(
     payload: CloneProject,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Project, String> {
     let git_url = payload.git_url.trim();
     if git_url.is_empty() {
@@ -398,11 +397,11 @@ esac
     Ok(path)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_project(
     id: String,
     payload: UpdateProject,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Project, String> {
     // Build dynamic update
     let mut sets = vec!["updated_at=datetime('now')"];
@@ -462,8 +461,8 @@ pub async fn update_project(
 
 /// 设置默认项目：全表唯一。其他页面按 `is_default DESC` 排序后将其置顶并优先选中。
 /// `id` 为空字符串时表示清除默认项目。
-#[tauri::command]
-pub async fn set_default_project(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn set_default_project(id: String, state: &AppState) -> Result<(), String> {
     let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
     sqlx::query("UPDATE projects SET is_default = 0 WHERE is_default = 1")
         .execute(&mut *tx)
@@ -534,8 +533,8 @@ async fn ensure_local_project_dir(
 
 /// 软删除：项目归档（保留全部 DB 数据），配合 `.autoforge/project.json` 身份锚，
 /// 重新添加同一仓库时自动挂回。真正彻底清除走 `purge_project`。
-#[tauri::command]
-pub async fn delete_project(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_project(id: String, state: &AppState) -> Result<(), String> {
     let now = now_str();
     let res = sqlx::query(
         "UPDATE projects SET archived_at=?, status='inactive', updated_at=? WHERE id=? AND archived_at IS NULL",
@@ -561,8 +560,8 @@ pub async fn delete_project(id: String, state: State<'_, AppState>) -> Result<()
 }
 
 /// 从回收站恢复一个已归档项目。
-#[tauri::command]
-pub async fn restore_project(id: String, state: State<'_, AppState>) -> Result<Project, String> {
+#[autoforge_macros::command]
+pub async fn restore_project(id: String, state: &AppState) -> Result<Project, String> {
     let now = now_str();
     let res = sqlx::query(
         "UPDATE projects SET archived_at=NULL, status='active', updated_at=? WHERE id=?",
@@ -575,12 +574,12 @@ pub async fn restore_project(id: String, state: State<'_, AppState>) -> Result<P
     if res.rows_affected() == 0 {
         return Err(format!("project {} not found", id));
     }
-    fetch_project(&id, state.inner()).await.map(overlay_config)
+    fetch_project(&id, state).await.map(overlay_config)
 }
 
 /// 彻底删除（不可恢复）：级联清除该项目所有 DB 数据。仓库内 `.autoforge/` 文件不动。
-#[tauri::command]
-pub async fn purge_project(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn purge_project(id: String, state: &AppState) -> Result<(), String> {
     let exists: Option<(String,)> = sqlx::query_as("SELECT id FROM projects WHERE id=?")
         .bind(&id)
         .fetch_optional(&state.db)

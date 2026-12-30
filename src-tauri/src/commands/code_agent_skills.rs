@@ -3,12 +3,11 @@
 //! 技能不含密钥，无需 secrets 加密。`project_id` 为 NULL 表示全局适用。
 use crate::models::code_agent_skill::{CodeAgentSkillRow, UpsertCodeAgentSkill};
 use crate::state::AppState;
-use tauri::State;
 use uuid::Uuid;
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_code_agent_skills(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<CodeAgentSkillRow>, String> {
     sqlx::query_as::<_, CodeAgentSkillRow>(
         "SELECT * FROM code_agent_skills ORDER BY created_at ASC",
@@ -18,10 +17,10 @@ pub async fn list_code_agent_skills(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn upsert_code_agent_skill(
     payload: UpsertCodeAgentSkill,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<CodeAgentSkillRow, String> {
     let name = payload.name.trim();
     if name.is_empty() {
@@ -73,8 +72,8 @@ pub async fn upsert_code_agent_skill(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn delete_code_agent_skill(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_code_agent_skill(id: String, state: &AppState) -> Result<(), String> {
     sqlx::query("DELETE FROM code_agent_skills WHERE id=?")
         .bind(&id)
         .execute(&state.db)

@@ -4,7 +4,6 @@
 use crate::models::agent_output::{AgentOutput, AgentOutputSummary};
 use crate::state::AppState;
 use serde::Deserialize;
-use tauri::State;
 
 /// 产出列表筛选条件（均可选，留空即不限）。
 #[derive(Debug, Default, Deserialize)]
@@ -18,10 +17,10 @@ pub struct AgentOutputFilter {
 }
 
 /// 列出环节产出（省去 raw，按时间倒序）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_agent_outputs(
     filter: AgentOutputFilter,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<AgentOutputSummary>, String> {
     let limit = filter.limit.unwrap_or(200).clamp(1, 1000);
 
@@ -62,10 +61,10 @@ pub async fn list_agent_outputs(
 }
 
 /// 取单条产出的完整行（含 raw）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_agent_output(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<AgentOutput>, String> {
     sqlx::query_as::<_, AgentOutput>("SELECT * FROM agent_outputs WHERE id = ?")
         .bind(&id)
@@ -75,8 +74,8 @@ pub async fn get_agent_output(
 }
 
 /// 去重的角色列表（供筛选下拉）。
-#[tauri::command]
-pub async fn list_agent_output_roles(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+#[autoforge_macros::command]
+pub async fn list_agent_output_roles(state: &AppState) -> Result<Vec<String>, String> {
     let rows: Vec<(String,)> =
         sqlx::query_as("SELECT DISTINCT role FROM agent_outputs ORDER BY role")
             .fetch_all(&state.db)
@@ -147,12 +146,12 @@ fn collect_leaves(prefix: &str, v: &serde_json::Value, out: &mut Vec<(String, bo
 
 /// 某 role（可选版本/项目）的字段级体检：拉取产出在 Rust 内遍历 JSON 统计各字段填充率 + 状态分布。
 /// 支撑「字段长期空着 → 暴露 schema/prompt 弱点」的优化循环；不依赖 SQLite JSON 扩展，跨平台稳。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn agent_output_field_health(
     role: String,
     schema_version: Option<String>,
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<FieldHealth, String> {
     let project = project_id.as_deref().filter(|s| !s.is_empty());
 
@@ -261,10 +260,10 @@ pub async fn agent_output_field_health(
 }
 
 /// 清空产出（可选只清某条）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn clear_agent_outputs(
     id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     match id.as_deref().filter(|s| !s.is_empty()) {
         Some(oid) => {

@@ -1,14 +1,4 @@
-//! 统一命令契约（双头架构 M1 种子）——DUAL_HEAD.md §3、§5。
-//!
-//! 目标：让业务命令写「强类型舒适签名」`async fn(ctx: &Ctx, args) -> Result<Ret, RpcError>`，
-//! 由注册表做「类型擦除」的统一 dispatch，使 Tauri 壳与未来 Web 头共用同一套命令——
-//! 加/删业务命令时两个对接层 diff = 0（对接层不枚举命令名，只做「认身份·转请求·桥事件·供宿主」）。
-//!
-//! 本模块是**可编译+可单测的种子**：Ctx / Principal / authorize / CommandRegistry / dispatch
-//! 全部落地并测通；与旧 `#[tauri::command]` **并存**（DUAL_HEAD §3.3 渐进迁移），不动现有命令。
-//! 把命令真正迁进注册表 + 在 lib.rs 挂 Tauri dispatch + 迁 295 处 State——属 M2/M3（需 GUI 回归），另做。
-//!
-//! 铁律：本模块纯 Rust，不引用 `tauri::*`；事件只经 `Ctx.sink`（EventSink 抽象）。
+//! Shared typed command registry. The transport authenticates the caller before dispatch.
 
 use crate::core::event::EventSink;
 use crate::state::AppState;
@@ -192,7 +182,7 @@ impl CommandRegistry {
                 Err(e) => Box::pin(async move { Err(RpcError::BadArgs(e.to_string())) }),
             }
         });
-        self.map.insert(name, CommandDef { name, perm, handler });
+        assert!(self.map.insert(name, CommandDef { name, perm, handler }).is_none(), "duplicate command: {name}");
     }
 
     pub fn get(&self, name: &str) -> Option<&CommandDef> {
@@ -220,10 +210,10 @@ impl CommandRegistry {
     }
 }
 
-/// 把上下文基质的只读命令登记进注册表——**首批走统一契约的真实业务命令**样板，
-/// 证明真实命令（非合成 echo）能套进 `Ctx` 契约。与 `commands/context.rs` 的旧
-/// `#[tauri::command]` 并存（DUAL_HEAD §3.3）；M2 收口时把 Tauri dispatch 指向注册表后，
-/// 旧包装即可退役。此函数编译通过本身即验证「真实命令的强类型签名能被擦除登记」。
+pub struct Registration(pub fn(&mut CommandRegistry));
+inventory::collect!(Registration);
+
+/// Keep the original snake_case ctx.* contract alongside desktop commands.
 pub fn register_substrate_commands(reg: &mut CommandRegistry) {
     use crate::core::context;
 
@@ -282,13 +272,15 @@ pub fn register_substrate_commands(reg: &mut CommandRegistry) {
     });
 }
 
-/// 进程级命令注册表（构建一次）。当前登记走统一契约的首批命令（基质只读命令）；
-/// M2 逐域迁移时把更多命令加进 `register_*` 系列，Tauri/Web 两个对接层的 dispatch 都查此表。
+/// 进程级命令注册表。所有适配器共用同一份注册结果。
 pub fn global_registry() -> &'static CommandRegistry {
     static REG: std::sync::OnceLock<CommandRegistry> = std::sync::OnceLock::new();
     REG.get_or_init(|| {
         let mut r = CommandRegistry::new();
         register_substrate_commands(&mut r);
+        for registration in inventory::iter::<Registration> {
+            (registration.0)(&mut r);
+        }
         r
     })
 }
@@ -468,14 +460,19 @@ mod tests {
         assert_eq!(arr[0]["id"], "issue:i1");
     }
 
-    /// 全局注册表（rpc_dispatch 查此表）已登记基质只批命令——验证 Tauri 接线。
+    /// The original context aliases remain available alongside the typed commands.
     #[test]
     fn global_registry_has_substrate_commands() {
         let reg = global_registry();
         assert!(reg.get("ctx.list").is_some());
         assert!(reg.get("ctx.assemble").is_some());
         assert!(reg.get("ctx.fetch").is_some());
-        assert!(reg.len() >= 3);
+        for name in ["list_projects", "submit_issue", "review_1", "review_2", "system_health"] {
+            assert!(reg.get(name).is_some(), "{name} not registered");
+        }
+        for desktop in ["open_url", "reveal_backup", "export_issues", "rpc_dispatch"] {
+            assert!(reg.get(desktop).is_none(), "{desktop} must stay desktop-only");
+        }
     }
 
     #[tokio::test]

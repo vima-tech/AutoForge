@@ -12,7 +12,6 @@
 //! 命令仅做薄包装。转写文本是**不可信外部输入**，入模型前过 `has_obvious_injection`。
 
 use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::db::Db;
 use crate::models::agent::Agent;
@@ -169,10 +168,10 @@ fn slugify(title: &str) -> String {
 // ── 命令（薄包装）────────────────────────────────────────────────────────────
 
 /// 分析会议转写文本，返回纪要 + 需求列表（不落盘、不入池）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn analyze_meeting(
     transcript: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MeetingAnalysis, String> {
     if transcript.chars().count() > MAX_TRANSCRIPT_CHARS {
         return Err("会议转写过长（超过约 20 万字），请缩短录音或分段处理".to_string());
@@ -184,13 +183,13 @@ pub async fn analyze_meeting(
 }
 
 /// 把会议纪要写入项目 `.autoforge/docs/meetings/<日期>-<slug>.md`，返回相对路径。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn save_meeting_doc(
     project_id: String,
     title: String,
     summary_md: String,
     transcript: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let row: Option<(String,)> = sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")
         .bind(&project_id)

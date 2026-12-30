@@ -19,7 +19,6 @@ use crate::models::agent::Agent;
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use sha2::Digest;
-use tauri::State;
 
 /// 喂给 LLM 的 diff 上限（字符）。超出做头部截断 + 提示，避免超 token 导致整体失败。
 const MAX_DIFF_CHARS: usize = 48_000;
@@ -104,11 +103,11 @@ struct LlmSensitive {
 
 /// IPC 命令：为指定 CR 生成 AI 变更摘要（薄包装，逻辑见 [`ensure_change_summary`]）。
 /// 后端自取 diff（单一真源、避免大 diff 在 IPC 往返两次）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn generate_change_summary(
     cr_id: String,
     force: Option<bool>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ChangeSummary, String> {
     ensure_change_summary(&state.db, &cr_id, force.unwrap_or(false)).await
 }
@@ -365,7 +364,8 @@ fn keyword_sensitive_tags(diff: &str) -> Vec<SensitiveTag> {
         );
     }
     // API / IPC 接口
-    if lower.contains("#[tauri::command]")
+    if lower.contains("#[autoforge_macros::command]")
+        || lower.contains("#[tauri::command]")
         || lower.contains("invoke_handler")
         || lower.contains("ipc<")
         || lower.contains("invoke<")

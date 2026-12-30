@@ -161,6 +161,38 @@ npm run tauri:dev
 npm run dev
 ```
 
+### 后台服务和桌面双模式
+
+默认 `npm run tauri:dev` 只启动桌面端，不监听 Core HTTP 端口。需要本机 API 时，先在仓库根目录准备一个私有令牌文件。下面的命令适用于 Linux/macOS，已有令牌会保留。
+
+```bash
+export AUTOFORGE_TOKEN_FILE="$HOME/.config/autoforge/owner.token"
+(umask 077 && mkdir -p "$(dirname "$AUTOFORGE_TOKEN_FILE")" &&
+  { test -e "$AUTOFORGE_TOKEN_FILE" || openssl rand -hex 32 > "$AUTOFORGE_TOKEN_FILE"; })
+```
+
+| 模式 | 启动命令 | 数据与生命周期 |
+|---|---|---|
+| 独立后台服务 | `AUTOFORGE_DATA_DIR="$HOME/.local/share/autoforge-service" cargo run --locked --manifest-path "$PWD/src-tauri/Cargo.toml" -p autoforge-service` | 无窗口，独立进程，默认监听 `127.0.0.1:8787` |
+| 桌面 + 本机 API | `AUTOFORGE_LISTEN=127.0.0.1:8787 npm run tauri:dev` | 共用桌面数据、队列和事件。退出桌面时服务停止 |
+
+独立服务无需 Node、GTK 或 WebKit。Linux 构建仍需 Rust、C/C++ 构建工具、pkg-config、OpenSSL 和 D-Bus 开发库。可用 `cargo build --release --locked --manifest-path "$PWD/src-tauri/Cargo.toml" -p autoforge-service` 单独构建，交给进程管理器运行。用 Ctrl+C 或 Unix SIGTERM 停止。
+
+- `AUTOFORGE_LISTEN` 仅接受回环 IP 和端口。令牌至少 32 个可见非空格 ASCII 字符，持有者拥有本机 owner 权限，包括审批和执行。请勿公开端口或共享令牌。此接口不提供 Web 页面或团队账号。
+- `AUTOFORGE_DATA_DIR` 是独立服务必填的绝对目录。首次运行会初始化 SQLite。每个目录同时只允许一个 Core 进程。需要与桌面共享状态时用双模式。切换已有数据时先关闭旧进程，保持同一系统账号和密钥环环境，保留原有密钥文件。
+- 两种服务模式都接受 `POST /rpc/{命令名}`。参数与原桌面 IPC 一致，顶层用 camelCase，内层保持各自的序列化格式。无参数时传 `{}`。原有 `ctx.*` 别名仍使用 snake_case。打开网址、在文件管理器中定位和保存到下载目录等操作仅在桌面端可用。
+- `GET /events` 通过 SSE 推送相同的应用事件。收到 `lagged` 事件或连接中断后，客户端应重新查询当前状态。
+
+在另一个终端中使用同一个令牌文件验证服务。以下示例从标准输入传递请求头，避免在命令行中展开令牌。
+
+```bash
+export AUTOFORGE_TOKEN_FILE="$HOME/.config/autoforge/owner.token"
+printf 'Authorization: Bearer %s\n' "$(cat "$AUTOFORGE_TOKEN_FILE")" |
+  curl -fsS -H @- -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8787/rpc/system_health
+printf 'Authorization: Bearer %s\n' "$(cat "$AUTOFORGE_TOKEN_FILE")" |
+  curl -NfsS -H @- http://127.0.0.1:8787/events
+```
+
 ### 常用命令
 
 | 命令 | 用途 |
@@ -183,7 +215,8 @@ npm run dev
 
 ```text
 src/                 React 页面、组件与设计系统（8 个页面，IPC 收口于 services/index.ts）
-src-tauri/src/       Rust 运行时：agents/（AI 调用）· core/（基础设施）· tasks/（后台流水线）· commands/（IPC 薄壳）
+src-tauri/src/       Rust 运行时：agents/（AI 调用）· core/（基础设施）· tasks/（后台流水线）· commands/（共享业务命令）
+src-tauri/service/   本机 HTTP RPC 与 SSE 服务、独立后台进程入口
 src-tauri/migrations SQLite 数据模型演进（只增不改）
 .autoforge/          项目工作区：docs / specs / deliverables 与 AI 指引
 docs/                文档与品牌资产

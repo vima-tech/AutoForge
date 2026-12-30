@@ -14,14 +14,14 @@ use axum::{
 use serde::Deserialize;
 use std::net::SocketAddr;
 use std::sync::Arc;
-use tauri::AppHandle;
+use crate::core::event::SharedSink;
 use tracing::{info, warn};
 
 #[derive(Clone)]
 struct WebhookState {
     db: Db,
     job_tx: JobSender,
-    app: AppHandle,
+    app: SharedSink,
     /// 进程内限流器（per-IP / per-project / global 滑窗）。
     limiter: Arc<RateLimiter>,
 }
@@ -51,7 +51,7 @@ struct WebhookPayload {
 /// 启动 webhook HTTP 服务（绑定 127.0.0.1:{port}，仅本机可访问）。
 /// 不再需要全局主 token：每个入站请求按项目级 token（widget_tokens 表）鉴权，
 /// 项目与落库模式均由命中的 token 推导。
-pub async fn start(port: u16, db: Db, job_tx: JobSender, app: AppHandle) -> anyhow::Result<()> {
+pub async fn start(port: u16, db: Db, job_tx: JobSender, app: SharedSink) -> anyhow::Result<()> {
     let state = WebhookState {
         db,
         job_tx,

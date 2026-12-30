@@ -8,8 +8,7 @@
 //! 可移植的 `.afbackup` 信封文件；导入时用同一口令解密，落库时再用目标机主密钥重新加密
 //! （走 `secrets::encrypt_field`）。导出文件里**不含**本机主密钥，只有口令能解开。
 //!
-//! 本模块业务逻辑为纯 Rust（仅 `#[tauri::command]` 薄包装触碰 Tauri：取 state、备份目录、
-//! 以及「在文件夹中显示」的 opener）。遵守 CLAUDE.md 解耦铁律。
+//! 备份路径在此校验，打开文件管理器由桌面端负责。
 
 use crate::core::secrets;
 use crate::db::Db;
@@ -25,7 +24,6 @@ use hmac::{Hmac, Mac};
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
-use tauri::State;
 
 type HmacSha256 = Hmac<Sha256>;
 
@@ -375,20 +373,20 @@ async fn apply_backup(db: &Db, backup: &ConfigBackup) -> Result<BackupSummary, S
 // ---- Tauri 命令（薄包装）----
 
 /// 加密导出全部配置到备份目录，返回文件路径与计数。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn export_config(
     passphrase: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ExportResult, String> {
     export_inner(&state.db, &passphrase, &crate::state::backups_base()).await
 }
 
 /// 从备份文件内容导入并恢复配置（按主键 upsert，不删除现有未涉及的行）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn import_config(
     content: String,
     passphrase: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<BackupSummary, String> {
     let backup = decrypt_envelope(&content, &passphrase)?;
     let summary = apply_backup(&state.db, &backup).await?;
@@ -398,26 +396,14 @@ pub async fn import_config(
 }
 
 /// 在系统文件管理器中定位备份文件（仅允许备份目录内的路径，防越权 reveal）。
-#[tauri::command]
-pub async fn reveal_backup(path: String, app: tauri::AppHandle) -> Result<(), String> {
-    use tauri_plugin_opener::OpenerExt;
+pub fn backup_path(path: String) -> Result<std::path::PathBuf, String> {
     let base = std::fs::canonicalize(crate::state::backups_base())
         .map_err(|e| format!("备份目录不可用: {}", e))?;
     let target = std::fs::canonicalize(&path).map_err(|_| "文件不存在".to_string())?;
     if !target.starts_with(&base) {
         return Err("路径越界".to_string());
     }
-    let target_str = target.to_string_lossy().to_string();
-    if app.opener().reveal_item_in_dir(&target_str).is_err() {
-        let dir = target
-            .parent()
-            .map(|p| p.to_string_lossy().to_string())
-            .ok_or("无法定位所在文件夹")?;
-        app.opener()
-            .open_path(dir, None::<&str>)
-            .map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    Ok(target)
 }
 
 #[cfg(test)]

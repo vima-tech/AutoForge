@@ -2,7 +2,6 @@ use crate::core::git::GitProxy;
 use crate::models::project::Project;
 use crate::state::AppState;
 use serde::Serialize;
-use tauri::State;
 use tracing::{info, warn};
 
 /// Status of a project's working tree relative to `origin/<dev>`, powering the
@@ -165,9 +164,9 @@ pub struct SelfUpdatePending {
     pub behind: i64,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn self_update_pending(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<SelfUpdatePending, String> {
     let projects = sqlx::query_as::<_, Project>("SELECT * FROM projects")
         .fetch_all(&state.db)
@@ -211,9 +210,9 @@ pub async fn self_update_pending(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn self_update_status(
-    state: State<'_, AppState>,
+    state: &AppState,
     project_id: String,
 ) -> Result<SelfUpdateStatus, String> {
     let project = load_project(&state.db, &project_id).await?;
@@ -263,9 +262,9 @@ pub async fn self_update_status(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn self_update_pull(
-    state: State<'_, AppState>,
+    state: &AppState,
     project_id: String,
 ) -> Result<SelfUpdateResult, String> {
     let project = load_project(&state.db, &project_id).await?;

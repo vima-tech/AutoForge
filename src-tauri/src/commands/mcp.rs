@@ -5,7 +5,6 @@
 use crate::models::mcp_server::{CreateMcpServer, McpServer, UpdateMcpServer};
 use crate::state::AppState;
 use serde_json::{Map, Value};
-use tauri::State;
 use uuid::Uuid;
 
 /// 把 JSON 对象字符串里每个 value 掩成空串（保留 key），用于出库展示。
@@ -53,8 +52,8 @@ fn merge_and_encrypt(stored_ct: &str, incoming: &str) -> Result<String, String> 
     crate::core::secrets::encrypt_field(&merged)
 }
 
-#[tauri::command]
-pub async fn list_mcp_servers(state: State<'_, AppState>) -> Result<Vec<McpServer>, String> {
+#[autoforge_macros::command]
+pub async fn list_mcp_servers(state: &AppState) -> Result<Vec<McpServer>, String> {
     let rows = sqlx::query_as::<_, McpServer>("SELECT * FROM mcp_servers ORDER BY created_at")
         .fetch_all(&state.db)
         .await
@@ -62,10 +61,10 @@ pub async fn list_mcp_servers(state: State<'_, AppState>) -> Result<Vec<McpServe
     Ok(rows.into_iter().map(mask).collect())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_mcp_server(
     payload: CreateMcpServer,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<McpServer, String> {
     let id = Uuid::new_v4().to_string();
     let transport = match payload.transport.as_deref() {
@@ -102,11 +101,11 @@ pub async fn create_mcp_server(
     fetch_masked(&state, &id).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_mcp_server(
     id: String,
     payload: UpdateMcpServer,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<McpServer, String> {
     // 取旧值以便合并 env/headers 的密钥。
     let existing = sqlx::query_as::<_, McpServer>("SELECT * FROM mcp_servers WHERE id=?")
@@ -178,8 +177,8 @@ pub async fn update_mcp_server(
     fetch_masked(&state, &id).await
 }
 
-#[tauri::command]
-pub async fn delete_mcp_server(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_mcp_server(id: String, state: &AppState) -> Result<(), String> {
     sqlx::query("DELETE FROM mcp_servers WHERE id=?")
         .bind(&id)
         .execute(&state.db)
@@ -189,10 +188,10 @@ pub async fn delete_mcp_server(id: String, state: State<'_, AppState>) -> Result
 }
 
 /// 测试连接：用库中（合并草稿后的）配置连上 server 并返回工具名列表。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn test_mcp_connection(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<String>, String> {
     let server = sqlx::query_as::<_, McpServer>("SELECT * FROM mcp_servers WHERE id=?")
         .bind(&id)
@@ -207,10 +206,10 @@ pub async fn test_mcp_connection(
 
 /// 按约定发现指定 code_intel server 的能力映射，返回 capability_map_json 文本（供 UI 回填）。
 /// 用库中原始（未掩码、env/headers 仍为密文）配置连接——connect 内部自行解密。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn discover_code_intel_map(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let server = sqlx::query_as::<_, McpServer>("SELECT * FROM mcp_servers WHERE id=?")
         .bind(&id)

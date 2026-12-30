@@ -3,7 +3,6 @@ use crate::models::llm_config::{CreateLlmConfig, LlmConfig, UpdateLlmConfig};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
-use tauri::State;
 use uuid::Uuid;
 
 // ---- LLM Configs ----
@@ -26,8 +25,8 @@ fn normalize_api_spec(explicit: Option<&str>) -> &'static str {
     }
 }
 
-#[tauri::command]
-pub async fn list_llm_configs(state: State<'_, AppState>) -> Result<Vec<LlmConfig>, String> {
+#[autoforge_macros::command]
+pub async fn list_llm_configs(state: &AppState) -> Result<Vec<LlmConfig>, String> {
     let rows = sqlx::query_as::<_, LlmConfig>("SELECT * FROM llm_configs ORDER BY created_at")
         .fetch_all(&state.db)
         .await
@@ -35,10 +34,10 @@ pub async fn list_llm_configs(state: State<'_, AppState>) -> Result<Vec<LlmConfi
     Ok(rows.into_iter().map(mask_key).collect())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_llm_config(
     payload: CreateLlmConfig,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<LlmConfig, String> {
     let id = Uuid::new_v4().to_string();
     let temperature = payload.temperature.unwrap_or(0.3);
@@ -83,11 +82,11 @@ pub async fn create_llm_config(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_llm_config(
     id: String,
     payload: UpdateLlmConfig,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<LlmConfig, String> {
     let mut sets = vec![];
     let mut values: Vec<String> = vec![];
@@ -194,8 +193,8 @@ async fn recompute_ctx_window(
     Ok(crate::core::ctx_window::infer_window(&endpoint, api_spec, &model, &api_key).await)
 }
 
-#[tauri::command]
-pub async fn delete_llm_config(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_llm_config(id: String, state: &AppState) -> Result<(), String> {
     let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
     sqlx::query("UPDATE agents SET llm_id=NULL WHERE llm_id=?")
         .bind(&id)
@@ -220,11 +219,11 @@ pub struct TestLlmResult {
     pub config: LlmConfig,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn test_llm_connection(
     id: String,
     draft: Option<UpdateLlmConfig>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<TestLlmResult, String> {
     let mut cfg = sqlx::query_as::<_, LlmConfig>("SELECT * FROM llm_configs WHERE id=?")
         .bind(&id)
@@ -489,18 +488,18 @@ fn join_endpoint(endpoint: &str, path: &str) -> String {
 
 // ---- Agents ----
 
-#[tauri::command]
-pub async fn list_agents(state: State<'_, AppState>) -> Result<Vec<Agent>, String> {
+#[autoforge_macros::command]
+pub async fn list_agents(state: &AppState) -> Result<Vec<Agent>, String> {
     sqlx::query_as::<_, Agent>("SELECT * FROM agents ORDER BY created_at")
         .fetch_all(&state.db)
         .await
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_agent(
     payload: CreateAgent,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Agent, String> {
     let id = Uuid::new_v4().to_string();
     let name_en = payload.name_en.unwrap_or_default();
@@ -558,11 +557,11 @@ pub async fn create_agent(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_agent(
     id: String,
     payload: UpdateAgent,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Agent, String> {
     let mut sets = vec![];
     let mut values: Vec<AgentUpdateValue> = vec![];
@@ -763,8 +762,8 @@ fn agent_holds(a: &Agent, binding: crate::agents::roles::RoleBinding, kind: &str
 }
 
 /// 返回内置角色目录 + 各角色当前持有的 Agent（驱动「角色」页系统角色卡）。
-#[tauri::command]
-pub async fn list_role_catalog(state: State<'_, AppState>) -> Result<Vec<RoleSlot>, String> {
+#[autoforge_macros::command]
+pub async fn list_role_catalog(state: &AppState) -> Result<Vec<RoleSlot>, String> {
     let agents = sqlx::query_as::<_, Agent>("SELECT * FROM agents")
         .fetch_all(&state.db)
         .await
@@ -814,11 +813,11 @@ pub struct SetRoleSlotPayload {
 
 /// 配置某个内置角色：自动确保单一持有 Agent（无则按注册表默认创建），并应用配置。
 /// 不支持一个 Agent 兼多角色——该 slot 的 Agent 只持有此 kind。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_role_slot(
     kind: String,
     payload: SetRoleSlotPayload,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<RoleSlot>, String> {
     let def = *crate::agents::roles::find(&kind).ok_or_else(|| format!("未知角色: {}", kind))?;
     let col = match def.binding {
@@ -973,8 +972,8 @@ async fn ensure_llm_usable(db: &crate::db::Db, id: &str) -> Result<(), String> {
 
 /// 设置全局默认 LLM（角色未显式绑定时回落到此）。`id` 为空串=清除默认。
 /// 复用 `code_agents.is_default` 同款单选范式：先清旧默认，再置新默认。
-#[tauri::command]
-pub async fn set_default_llm(id: String, state: State<'_, AppState>) -> Result<Vec<LlmConfig>, String> {
+#[autoforge_macros::command]
+pub async fn set_default_llm(id: String, state: &AppState) -> Result<Vec<LlmConfig>, String> {
     let id = id.trim().to_string();
     // 先校验目标可用，再动数据库：否则「清旧默认」已生效而「置新默认」因 id 不可用而失败，
     // 会让系统落到**零默认**配置（原子性/一致性缺陷）。
@@ -1075,11 +1074,11 @@ async fn bind_role_in_tx(
 
 /// 一键铺满：把同一个 LLM 套用到**所有**内置角色（缺持有者则创建）。
 /// `overwrite=false`（默认）只补未绑定的角色，尊重已有选择；`true` 强制全部改绑。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn bulk_bind_roles(
     llm_id: String,
     overwrite: Option<bool>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<RoleSlot>, String> {
     let llm = llm_id.trim();
     if llm.is_empty() {
@@ -1103,12 +1102,12 @@ pub async fn bulk_bind_roles(
 
 /// 分级预设：重角色（`roles::is_heavy`）配强模型 LLM，轻角色配快模型 LLM，一键铺满。
 /// `overwrite` 语义同 [`bulk_bind_roles`]。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn apply_role_preset(
     fast_llm_id: String,
     strong_llm_id: String,
     overwrite: Option<bool>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<RoleSlot>, String> {
     let fast = fast_llm_id.trim();
     let strong = strong_llm_id.trim();
@@ -1132,8 +1131,8 @@ pub async fn apply_role_preset(
     list_role_catalog(state).await
 }
 
-#[tauri::command]
-pub async fn delete_agent(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_agent(id: String, state: &AppState) -> Result<(), String> {
     // 与角色分配共用全局 agents 写锁：避免删除与并发的角色读-改-写交织（删到一半被
     // 另一调用基于含该 agent 的旧快照写回）。
     let _wlock = crate::state::agents_write_lock().lock().await;
@@ -1167,11 +1166,11 @@ pub async fn delete_agent(id: String, state: State<'_, AppState>) -> Result<(), 
 /// Assigns `role` to `agent_id` (empty = unassign only). forge_role is comma-separated so the
 /// same agent can hold both 'analysis' and 'test' simultaneously.
 /// Returns full refreshed agent list — frontend needs no local diff logic.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_agent_forge_role(
     agent_id: String,
     role: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<Agent>, String> {
     // 全局 agents 写锁：序列化「读快照→算新角色串→写回」，避免并发分配基于过期快照
     // 互相覆盖（丢角色）。锁跨 await 持有到事务提交。
@@ -1240,7 +1239,7 @@ pub async fn set_agent_forge_role(
 
 /// 当前密钥主密钥所在后端："keychain"（系统钥匙环）或 "file"（0600 文件兜底）。
 /// 供设置页提示用户兜底场景下安全性较弱。
-#[tauri::command]
+#[autoforge_macros::command]
 pub fn secret_backend_status() -> String {
     match crate::core::secrets::backend() {
         crate::core::secrets::SecretBackend::Keychain => "keychain".to_string(),
@@ -1252,7 +1251,7 @@ pub fn secret_backend_status() -> String {
 
 /// 返回内置工具目录的元信息（name/label/needs_project）。前端据此渲染能力开关，
 /// 不必硬编码工具清单——在 `agents::tools::builtin_catalog` 加一个工具即自动出现在 UI。
-#[tauri::command]
+#[autoforge_macros::command]
 pub fn list_builtin_tools() -> Vec<crate::agents::tools::ToolInfo> {
     crate::agents::tools::builtin_catalog_meta()
 }
@@ -1331,14 +1330,14 @@ async fn load_operator_profile(state: &AppState) -> OperatorProfile {
     }
 }
 
-#[tauri::command]
-pub async fn get_operator_profile(state: State<'_, AppState>) -> Result<OperatorProfile, String> {
+#[autoforge_macros::command]
+pub async fn get_operator_profile(state: &AppState) -> Result<OperatorProfile, String> {
     Ok(load_operator_profile(&state).await)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_operator_profile(
-    state: State<'_, AppState>,
+    state: &AppState,
     profile: OperatorProfile,
 ) -> Result<OperatorProfile, String> {
     // 归一：去空白；显示名/头像兜底，避免渲染出空头像或空作者名。
@@ -1359,9 +1358,9 @@ pub async fn set_operator_profile(
     Ok(p)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_web_search_settings(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<WebSearchSettings, String> {
     let provider = read_setting(&state, "web_search.provider")
         .await
@@ -1408,7 +1407,7 @@ pub async fn get_web_search_settings(
 }
 
 /// 保存 Web 搜索配置。各 key 为 None 时不改动已存的 key（与 LLM 配置一致的语义）。
-#[tauri::command]
+#[autoforge_macros::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn set_web_search_settings(
     provider: String,
@@ -1418,7 +1417,7 @@ pub async fn set_web_search_settings(
     brave_key: Option<String>,
     multi_source: bool,
     fetch_content: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<WebSearchSettings, String> {
     write_setting(&state, "web_search.provider", provider.trim()).await?;
     write_setting(&state, "web_search.endpoint", endpoint.trim()).await?;
@@ -1464,8 +1463,8 @@ pub struct AsrSettings {
     pub api_key_set: bool,
 }
 
-#[tauri::command]
-pub async fn get_asr_settings(state: State<'_, AppState>) -> Result<AsrSettings, String> {
+#[autoforge_macros::command]
+pub async fn get_asr_settings(state: &AppState) -> Result<AsrSettings, String> {
     let provider = read_setting(&state, "asr.provider").await.unwrap_or_default();
     let endpoint = read_setting(&state, "asr.endpoint").await.unwrap_or_default();
     let model = read_setting(&state, "asr.model").await.unwrap_or_default();
@@ -1484,14 +1483,14 @@ pub async fn get_asr_settings(state: State<'_, AppState>) -> Result<AsrSettings,
 }
 
 /// 保存 ASR 配置。`api_key` 为 None 时不改动已存的 key（与 LLM/web_search 一致）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_asr_settings(
     provider: String,
     endpoint: String,
     model: String,
     language: String,
     api_key: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<AsrSettings, String> {
     write_setting(&state, "asr.provider", provider.trim()).await?;
     write_setting(&state, "asr.endpoint", endpoint.trim()).await?;
@@ -1509,17 +1508,17 @@ pub async fn set_asr_settings(
 /// 微信开发者工具 CLI 可执行文件路径（如 macOS 的
 /// `/Applications/wechatwebdevtools.app/Contents/MacOS/cli`、Windows 的 `cli.bat`）。
 /// 留空 = 仅档位 1（编译产物 + 手动打开），不自动拉起。存 app_settings 明文（非密钥）。
-#[tauri::command]
-pub async fn get_miniapp_devtools_path(state: State<'_, AppState>) -> Result<String, String> {
+#[autoforge_macros::command]
+pub async fn get_miniapp_devtools_path(state: &AppState) -> Result<String, String> {
     Ok(read_setting(&state, "miniapp.devtools_cli_path")
         .await
         .unwrap_or_default())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_miniapp_devtools_path(
     path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     write_setting(&state, "miniapp.devtools_cli_path", path.trim()).await
 }
@@ -1539,9 +1538,9 @@ pub struct AutosupplySettings {
     pub triage_enabled: bool,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_autosupply_settings(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<AutosupplySettings, String> {
     let cfg = crate::tasks::autosupply::AutosupplyConfig::load(&state.db).await;
     Ok(AutosupplySettings {
@@ -1557,7 +1556,7 @@ pub async fn get_autosupply_settings(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn set_autosupply_settings(
     enabled: bool,
@@ -1569,7 +1568,7 @@ pub async fn set_autosupply_settings(
     min_severity: String,
     analyze_enabled: bool,
     triage_enabled: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<AutosupplySettings, String> {
     // 严重度门槛白名单校验，非法值退回 low（不过滤）。
     let min_sev = match min_severity.trim().to_ascii_lowercase().as_str() {
@@ -1594,18 +1593,18 @@ pub async fn set_autosupply_settings(
 // 现阶段对 AI 未完全放心 → 默认 strict。档位应用预设到 autosupply（已被 triage 池闸门兜底），
 // **不触碰**审核闸/并发/合并——两道人工审核闸在任何档位都保留（裁决权不下放）。
 
-#[tauri::command]
-pub async fn get_autonomy_level(state: State<'_, AppState>) -> Result<String, String> {
+#[autoforge_macros::command]
+pub async fn get_autonomy_level(state: &AppState) -> Result<String, String> {
     Ok(read_setting(&state, "autonomy.level")
         .await
         .filter(|s| matches!(s.as_str(), "strict" | "standard" | "loose"))
         .unwrap_or_else(|| "strict".to_string()))
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_autonomy_level(
     level: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let level = match level.as_str() {
         "standard" | "loose" => level,

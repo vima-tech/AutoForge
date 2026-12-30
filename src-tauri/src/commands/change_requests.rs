@@ -1,17 +1,17 @@
+use crate::core::event::SharedSink;
 use crate::core::git::GitProxy;
 use crate::models::change_request::{ChangeRequest, Review1Decision, Review2Decision};
 use crate::models::job::JobPayload;
 use crate::models::worktree::WorktreeSession;
 use crate::state::AppState;
 use crate::tasks::runner::enqueue;
-use tauri::{AppHandle, State};
 use uuid::Uuid;
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_change_requests(
     project_id: Option<String>,
     status: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ChangeRequest>, String> {
     match (project_id, status) {
         (Some(pid), Some(st)) => {
@@ -65,14 +65,14 @@ pub struct ChangeRequestPage {
     pub total: i64,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_change_requests_page(
     project_id: Option<String>,
     status: Option<String>,
     exclude_merged: Option<bool>,
     limit: i64,
     offset: i64,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ChangeRequestPage, String> {
     use sqlx::{QueryBuilder, Sqlite};
     let limit = limit.clamp(1, 1000);
@@ -128,10 +128,10 @@ pub async fn list_change_requests_page(
 
 /// 按需求 id 取其最新的变更请求——用于功能审计左栏分批加载后，从总账下钻到
 /// 一个尚未载入的（如较早的已合并）CR 时按需补拉单条，恢复全量加载时的下钻能力。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_change_request_by_issue(
     issue_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<ChangeRequest>, String> {
     sqlx::query_as::<_, ChangeRequest>(
         "SELECT * FROM change_requests WHERE issue_id=? ORDER BY created_at DESC LIMIT 1",
@@ -142,10 +142,10 @@ pub async fn get_change_request_by_issue(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_change_request(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<ChangeRequest>, String> {
     sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&id)
@@ -158,10 +158,10 @@ pub async fn get_change_request(
 ///
 /// 与后端合并任务回退时使用的模板（`tasks::merge::default_merge_message`）共享同一实现，
 /// 保证审核页预填内容与人审留空时实际落地的提交信息字字一致（单一真源）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_default_merge_message(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
@@ -172,10 +172,10 @@ pub async fn get_default_merge_message(
     Ok(crate::tasks::merge::default_merge_message(&state.db, &cr).await)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_worktree_session(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<WorktreeSession>, String> {
     sqlx::query_as::<_, WorktreeSession>(
         "SELECT * FROM worktree_sessions WHERE change_request_id=? ORDER BY rowid DESC LIMIT 1",
@@ -252,8 +252,8 @@ pub async fn compute_worktree_diff(
     }
 }
 
-#[tauri::command]
-pub async fn get_code_diff(cr_id: String, state: State<'_, AppState>) -> Result<String, String> {
+#[autoforge_macros::command]
+pub async fn get_code_diff(cr_id: String, state: &AppState) -> Result<String, String> {
     load_cr_diff(&state.db, &cr_id).await
 }
 
@@ -313,10 +313,10 @@ pub struct MergeConflictView {
 }
 
 /// 读取某 CR 在 `merge_conflict` 态记录的冲突现场（文件列表 + 带标记 diff）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_merge_conflict(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MergeConflictView, String> {
     let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
         "SELECT conflict_files, conflict_diff FROM worktree_sessions
@@ -339,8 +339,8 @@ pub async fn get_merge_conflict(
 
 /// 一键重试合并：回到 `pending_merge` 并重新入队 Merge 任务。走 Phase 1 自动 merge-dev，
 /// 若此时 dev 已含解（或冲突已消）即可干净落地。
-#[tauri::command]
-pub async fn retry_merge(cr_id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn retry_merge(cr_id: String, state: &AppState) -> Result<(), String> {
     // 状态守卫（对齐 revert_change_request 的原子门）：仅从失败态重试，避免把已合并/合并中/
     // 其他状态的 CR 错误重置为 pending_merge 并重新入队（覆盖有效状态、重复合并）。
     let guarded = sqlx::query(
@@ -374,8 +374,8 @@ pub async fn retry_merge(cr_id: String, state: State<'_, AppState>) -> Result<()
 /// 原子状态门（merged→reverting）防双击重复入队（enqueue 的幂等键只防重复行、不防重复
 /// 执行）；无 `merge_commit` 的旧 CR（合并早于撤销功能 / 空改动）直接拒绝。实际撤销在
 /// `tasks/revert.rs` 后台 job 内执行，复用合并锁 + per-CR 锁串行。
-#[tauri::command]
-pub async fn revert_change_request(cr_id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn revert_change_request(cr_id: String, state: &AppState) -> Result<(), String> {
     // 必须有可撤销的 squash 提交 SHA。
     let has_commit = sqlx::query_as::<_, (Option<String>,)>(
         "SELECT merge_commit FROM worktree_sessions WHERE change_request_id=? ORDER BY rowid DESC LIMIT 1",
@@ -421,17 +421,16 @@ pub async fn revert_change_request(cr_id: String, state: State<'_, AppState>) ->
 
 /// 方案 B 手动入口：把当前 CR 的合并冲突交给 AI 自动解决（解完回代码审核 复审）。
 /// 长任务，spawn 到后台执行，命令立即返回。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn ai_resolve_merge_conflict(
     cr_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<(), String> {
     let db = state.db.clone();
     let tx = state.job_tx.clone();
     tokio::spawn(async move {
-        let sink: std::sync::Arc<dyn crate::core::event::EventSink> = std::sync::Arc::new(app);
-        if let Err(e) = crate::tasks::merge::ai_resolve_conflict(&db, &tx, &sink, &cr_id).await {
+        if let Err(e) = crate::tasks::merge::ai_resolve_conflict(&db, &tx, &app, &cr_id).await {
             tracing::info!("ai_resolve_merge_conflict failed for {}: {}", cr_id, e);
         }
     });
@@ -439,11 +438,11 @@ pub async fn ai_resolve_merge_conflict(
 }
 
 /// Review 1: approve moves to pending_execution and creates a CR + enqueues Execution job
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn review_1(
     issue_id: String,
     decision: Review1Decision,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ChangeRequest, String> {
     if decision.decision == "approved" {
         let admin_id = decision.admin_id.unwrap_or_else(|| "admin".to_string());
@@ -633,12 +632,12 @@ pub struct Review1BatchResult {
 /// review-1 queue quickly. Each id runs through the same `approve_issue_review_1`
 /// path as the single command; ids that are no longer `pending_issue_review` are
 /// skipped (not errored) so a stale selection doesn't fail the whole batch.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn review_1_batch(
     issue_ids: Vec<String>,
     suggestions: Option<String>,
     admin_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Review1BatchResult, String> {
     let admin_id = admin_id.unwrap_or_else(|| "admin".to_string());
     let suggestions = suggestions.filter(|s| !s.trim().is_empty());
@@ -676,10 +675,10 @@ pub struct CrIssueRef {
 }
 
 /// 列出某 CR 覆盖的全部需求（primary 在前），供前端展示「本变更覆盖 N 个需求」。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_change_request_issues(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<CrIssueRef>, String> {
     let mut out = Vec::new();
     for id in cr_issue_ids(&state.db, &cr_id).await {
@@ -716,7 +715,7 @@ pub async fn get_change_request_issues(
 /// 校验：≥2 条、同项目、均为 `pending_issue_review`（或分析失败，可直接进编码）、
 /// 不超过 `MAX_GROUP` 上限；人工绑定（bind_source="manual"）相关性不足时需 `force_unrelated`
 /// 二次确认（前端先调 `preview_batch_bind` 渲染信号，此处为服务端安全网）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn review_1_merge(
     issue_ids: Vec<String>,
     suggestions: Option<String>,
@@ -724,7 +723,7 @@ pub async fn review_1_merge(
     admin_id: Option<String>,
     bind_source: Option<String>,
     force_unrelated: Option<bool>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ChangeRequest, String> {
     let admin_id = admin_id.unwrap_or_else(|| "admin".to_string());
     let suggestions = suggestions.filter(|s| !s.trim().is_empty());
@@ -867,11 +866,11 @@ pub async fn review_1_merge(
 /// `pending_issue_review` 重新独立审核。应对「合并后想撤回其中一条」。
 /// 仅允许在执行前拆（执行后 worktree/diff 已成型，拆分语义复杂，不在 MVP 内）；
 /// 不允许拆 primary（primary 驱动 CR 身份）；拆到只剩 1 条时不自动解散 CR（保持简单）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn split_change_request(
     cr_id: String,
     issue_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let db = &state.db;
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
@@ -921,13 +920,13 @@ pub async fn split_change_request(
 ///  - 不可摘 primary（驱动 CR 身份）；摘到只剩 primary 一条 → 退化为单需求 CR 正常重跑。
 ///  - 剩余组自动收窄：execution.rs 每次**实时**读 change_request_issues，DELETE 后被摘需求
 ///    自然不在 member 集，`merged_requirements` 随之收窄（这正是 detach 能 work 的支点）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn detach_and_requeue(
     cr_id: String,
     issue_id: String,
     reason: Option<String>,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ChangeRequest, String> {
     let db = &state.db;
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
@@ -1116,12 +1115,12 @@ async fn approve_cr_review_2(
 }
 
 /// Review 2: if approved, enqueue Merge job
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn review_2(
     cr_id: String,
     decision: Review2Decision,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ChangeRequest, String> {
     let admin_id = decision.admin_id.unwrap_or_else(|| "admin".to_string());
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
@@ -1280,12 +1279,12 @@ pub struct Review2BatchResult {
 /// the code-review queue quickly. Each id runs through the same `approve_cr_review_2`
 /// path as the single command; ids that are no longer `pending_code_review` are skipped
 /// (not errored) so a stale selection doesn't fail the whole batch.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn review_2_batch(
     cr_ids: Vec<String>,
     suggestions: Option<String>,
     admin_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Review2BatchResult, String> {
     let admin_id = admin_id.unwrap_or_else(|| "admin".to_string());
     let suggestions = suggestions.filter(|s| !s.trim().is_empty());
@@ -1372,11 +1371,11 @@ pub(crate) async fn cleanup_cr_worktrees_by_id(db: &crate::db::Db, cr_id: &str) 
 /// worktree. Only failed terminal states are retryable so in-flight tasks are
 /// never disturbed. This is the closure path for `execution_failed` /
 /// `merge_failed` requirements that would otherwise be dead-ended.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn retry_change_request(
     cr_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ChangeRequest, String> {
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
@@ -1445,11 +1444,11 @@ pub async fn retry_change_request(
 /// commit), so it flows through code review (review_2) and re-merges. Mirrors
 /// `retry_change_request`'s reset+enqueue, but gated on the `reverted` terminal
 /// state — the closure path for "I undid this, now I want it back".
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn restore_change_request(
     cr_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ChangeRequest, String> {
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
@@ -1523,11 +1522,11 @@ pub async fn restore_change_request(
 /// worktrees on disk, preview/grade/session/decision rows, the CR row, and the
 /// underlying issue + its analysis. This is the "remove abnormal data" closure
 /// path so nothing is left orphaned.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_change_request(
     cr_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<(), String> {
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)

@@ -1,3 +1,4 @@
+use crate::core::event::SharedSink;
 use crate::core::concurrency::ConcurrencyManager;
 use crate::db::Db;
 use crate::models::job::JobPayload;
@@ -15,17 +16,17 @@ pub struct JobMsg {
 
 pub type JobSender = mpsc::Sender<JobMsg>;
 
-pub fn start(db: Db, app: tauri::AppHandle, concurrency: Arc<ConcurrencyManager>) -> JobSender {
+pub fn start(db: Db, sink: SharedSink, concurrency: Arc<ConcurrencyManager>) -> JobSender {
     let (tx, mut rx) = mpsc::channel::<JobMsg>(256);
     let tx_for_worker = tx.clone();
 
-    tauri::async_runtime::spawn(async move {
+    tokio::spawn(async move {
         while let Some(msg) = rx.recv().await {
             let db2 = db.clone();
-            let app2 = app.clone();
+            let sink2 = sink.clone();
             let tx2 = tx_for_worker.clone();
             let concurrency2 = concurrency.clone();
-            tauri::async_runtime::spawn(async move {
+            tokio::spawn(async move {
                 let exec_cr_id = if let JobPayload::Execution {
                     change_request_id, ..
                 } = &msg.payload
@@ -68,7 +69,7 @@ pub fn start(db: Db, app: tauri::AppHandle, concurrency: Arc<ConcurrencyManager>
                 .execute(&db2)
                 .await;
 
-                let result = dispatch_job(&db2, &tx2, &app2, &msg).await;
+                let result = dispatch_job(&db2, &tx2, &sink2, &msg).await;
 
                 if let Some(cr_id) = &exec_cr_id {
                     // Execution slot is freed once the agent finishes.
@@ -123,40 +124,35 @@ pub fn start(db: Db, app: tauri::AppHandle, concurrency: Arc<ConcurrencyManager>
     tx
 }
 
-async fn dispatch_job(db: &Db, tx: &JobSender, app: &tauri::AppHandle, msg: &JobMsg) -> Result<()> {
-    // M0（EventSink 解耦）：已迁移的任务签名收 `&dyn EventSink` / `&Arc<dyn EventSink>`；
-    // `&AppHandle` 自动 unsize 成 `&dyn EventSink` 直接传入，spawn 型任务传共享 Arc sink。
-    // 未迁移任务仍收 `app`。待整棵 tasks 迁完，`app` 可整体退役为 sink。
-    let sink: std::sync::Arc<dyn crate::core::event::EventSink> =
-        std::sync::Arc::new(app.clone());
+async fn dispatch_job(db: &Db, tx: &JobSender, sink: &SharedSink, msg: &JobMsg) -> Result<()> {
     match &msg.payload {
         JobPayload::Analysis { issue_id } => {
-            crate::tasks::analysis::run(db, app, issue_id).await
+            crate::tasks::analysis::run(db, sink, issue_id).await
         }
         JobPayload::Execution {
             change_request_id,
             project_id,
-        } => crate::tasks::execution::run(db, tx, &sink, change_request_id, project_id).await,
+        } => crate::tasks::execution::run(db, tx, sink, change_request_id, project_id).await,
         JobPayload::Testing { change_request_id } => {
-            crate::tasks::testing::run(db, tx, app, change_request_id).await
+            crate::tasks::testing::run(db, tx, sink, change_request_id).await
         }
         JobPayload::Premerge { change_request_id } => {
-            crate::tasks::merge::premerge_run(db, tx, &sink, change_request_id).await
+            crate::tasks::merge::premerge_run(db, tx, sink, change_request_id).await
         }
         JobPayload::Merge { change_request_id } => {
             // 已走完 premerge（落了 tested_dev_sha）→ 仅落地（land_run，再校验 dev 漂移）；
             // 否则（开关关 / 旧数据 / 直接 Merge）→ legacy 单锁全流程 run()。
             if crate::tasks::merge::should_land_only(db, change_request_id).await {
-                crate::tasks::merge::land_run(db, tx, &sink, change_request_id).await
+                crate::tasks::merge::land_run(db, tx, sink, change_request_id).await
             } else {
-                crate::tasks::merge::run(db, tx, &sink, change_request_id).await
+                crate::tasks::merge::run(db, tx, sink, change_request_id).await
             }
         }
         JobPayload::Revert { change_request_id } => {
-            crate::tasks::revert::run(db, app, change_request_id).await
+            crate::tasks::revert::run(db, sink, change_request_id).await
         }
         JobPayload::SecurityAudit { change_request_id } => {
-            crate::tasks::security_audit::run(db, tx, app, change_request_id).await
+            crate::tasks::security_audit::run(db, tx, sink, change_request_id).await
         }
     }
 }

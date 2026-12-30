@@ -15,7 +15,6 @@ pub mod intake;
 pub mod conversations;
 pub mod conversation_archives;
 pub mod cr_preview;
-pub mod demo;
 pub mod deploy;
 pub mod dev_server;
 pub mod grading;

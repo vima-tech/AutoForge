@@ -1,0 +1,13 @@
+[package]
+name = "autoforge-macros"
+version.workspace = true
+edition = "2021"
+license = "Apache-2.0"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+heck = "0.5"
+quote = "1"
+syn = { version = "2", features = ["full"] }

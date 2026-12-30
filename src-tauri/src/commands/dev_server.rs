@@ -2,7 +2,6 @@ use crate::models::project::Project;
 use crate::state::{AppState, ChildHandle, DevServerHandle};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use tauri::State;
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
@@ -178,10 +177,10 @@ async fn url_reachable(url: &str) -> bool {
     client.get(url).send().await.is_ok()
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_dev_server_status(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<DevServerStatus, String> {
     // Clone what we need under the lock to avoid holding it across await
     let handle_info: Option<(ChildHandle, String)> = {
@@ -236,10 +235,10 @@ pub async fn get_dev_server_status(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn start_dev_server(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<DevServerStatus, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
         .bind(&project_id)
@@ -329,7 +328,7 @@ fn dev_log_path(project_id: &str) -> std::path::PathBuf {
 
 /// Return the tail of the dev server's captured log (stdout+stderr). Empty string
 /// when no run has happened yet. Used by the审计 page to show why启动 failed.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_dev_server_log(project_id: String) -> Result<String, String> {
     let path = dev_log_path(&project_id);
     match std::fs::read_to_string(&path) {
@@ -339,8 +338,8 @@ pub async fn get_dev_server_log(project_id: String) -> Result<String, String> {
     }
 }
 
-#[tauri::command]
-pub async fn stop_dev_server(project_id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn stop_dev_server(project_id: String, state: &AppState) -> Result<(), String> {
     let mut servers = state.dev_servers.lock().await;
     if let Some(handle) = servers.remove(&project_id) {
         let mut guard = handle.child.lock().await;

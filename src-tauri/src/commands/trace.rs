@@ -5,7 +5,6 @@ use crate::agents::llm::INNATE_RECALL_HEADING;
 use crate::models::llm_trace::{LlmTrace, LlmTraceSummary};
 use crate::state::AppState;
 use serde::Deserialize;
-use tauri::State;
 
 /// SQL 片段：判定给定 system_prompt 列是否注入了 Innate 召回小节，产出 0/1 → `innate_triggered`。
 /// `col` 为列引用（如 `r.system_prompt` / `system_prompt`）。锚点常量在 `agents/llm.rs`，单一来源；
@@ -38,10 +37,10 @@ fn like(s: &str) -> String {
 
 /// 列出 trace（按 trace_id 汇总到 root agent span + 统计 span 数/总 token）。
 /// 仅返回有 root(agent) span 的 trace；按时间倒序。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_llm_traces(
     filter: TraceFilter,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<LlmTraceSummary>, String> {
     let limit = filter.limit.unwrap_or(200).clamp(1, 1000);
 
@@ -106,10 +105,10 @@ pub async fn list_llm_traces(
 }
 
 /// 取某 trace 的全部 span（含 root），按 seq 升序（root seq=-1 在最前）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_llm_trace(
     trace_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<LlmTrace>, String> {
     sqlx::query_as::<_, LlmTrace>(&format!(
         "SELECT *, {} FROM llm_traces WHERE trace_id = ? ORDER BY seq ASC, created_at ASC",
@@ -122,8 +121,8 @@ pub async fn get_llm_trace(
 }
 
 /// 去重的角色精简名列表（= agents.name，如「调度器」；供筛选下拉，比冗长职责标签可用）。
-#[tauri::command]
-pub async fn list_trace_agent_names(state: State<'_, AppState>) -> Result<Vec<String>, String> {
+#[autoforge_macros::command]
+pub async fn list_trace_agent_names(state: &AppState) -> Result<Vec<String>, String> {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT DISTINCT agent_name FROM llm_traces WHERE agent_name IS NOT NULL AND agent_name <> '' ORDER BY agent_name",
     )
@@ -134,10 +133,10 @@ pub async fn list_trace_agent_names(state: State<'_, AppState>) -> Result<Vec<St
 }
 
 /// 清空 trace（可选只清某 trace）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn clear_llm_traces(
     trace_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     match trace_id.as_deref().filter(|s| !s.is_empty()) {
         Some(tid) => {
@@ -182,10 +181,10 @@ pub struct LlmUsageStats {
     pub total_tokens: i64,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn llm_usage_stats(
     since: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<LlmUsageStats, String> {
     // since 为空则不过滤；非空按 created_at >= since 过滤（前端传「近7天」等下限）。
     let since_filter = since.filter(|s| !s.trim().is_empty());

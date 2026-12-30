@@ -4,12 +4,12 @@
 //! chat composer dispatches, plus get/set for the background self-growth knobs
 //! (evolve interval + capture threshold) stored in `app_settings`.
 
+use crate::core::event::SharedSink;
 use crate::core::event;
 use crate::models::conversation::{Conversation, Message};
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 /// Pseudo-sender id for system messages produced by Innate commands. The
@@ -71,17 +71,17 @@ pub async fn load_knowledge_settings(db: &crate::db::Db) -> KnowledgeSettings {
     s
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_knowledge_settings(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<KnowledgeSettings, String> {
     Ok(load_knowledge_settings(&state.db).await)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_knowledge_settings(
     payload: KnowledgeSettings,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<KnowledgeSettings, String> {
     let interval = payload.evolve_interval_hours.min(24 * 30);
     let threshold = payload.capture_threshold.min(1000);
@@ -165,17 +165,17 @@ pub async fn load_embedding_settings(db: &crate::db::Db) -> EmbeddingSettings {
     s
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_knowledge_embedding(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<EmbeddingSettings, String> {
     Ok(load_embedding_settings(&state.db).await)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_knowledge_embedding(
     payload: EmbeddingSettings,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<EmbeddingSettings, String> {
     let dim = payload.dim.clamp(1, 8192);
     for (key, value) in [
@@ -215,11 +215,11 @@ pub struct ConvCommandPayload {
 
 /// Run an Innate slash command in a conversation and post the result as a
 /// system message. The frontend has already persisted the user's `/…` message.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn run_conversation_command(
     payload: ConvCommandPayload,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<Message, String> {
     let conv = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&payload.conversation_id)
@@ -286,7 +286,7 @@ pub async fn run_conversation_command(
 
 /// Insert a system message authored by Innate and emit the receive event.
 pub(crate) async fn post_innate_message(
-    app: &AppHandle,
+    app: &SharedSink,
     db: &crate::db::Db,
     conversation_id: &str,
     markdown: &str,

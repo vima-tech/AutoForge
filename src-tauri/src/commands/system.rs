@@ -7,7 +7,6 @@ use crate::models::{
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use tauri::State;
 use tracing::{debug, info};
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -276,8 +275,8 @@ pub async fn load_concurrency_settings(
     Ok((max_slots, pause_threshold, queue_strategy))
 }
 
-#[tauri::command]
-pub async fn system_health(state: State<'_, AppState>) -> Result<SystemHealth, String> {
+#[autoforge_macros::command]
+pub async fn system_health(state: &AppState) -> Result<SystemHealth, String> {
     let t0 = std::time::Instant::now();
     debug!("[cmd] system_health start");
     // Check DB
@@ -347,7 +346,7 @@ static SYS_MONITOR: std::sync::OnceLock<std::sync::Mutex<sysinfo::System>> =
 
 /// 标题栏系统资源监视：返回当前整机 CPU / 内存占用。跨平台（Linux/macOS/Windows），
 /// 与 Tauri 无关，仅读 /proc 等系统接口，开销极小。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn system_resources() -> Result<SystemResources, String> {
     let lock = SYS_MONITOR.get_or_init(|| std::sync::Mutex::new(sysinfo::System::new()));
     let mut sys = lock.lock().map_err(|e| e.to_string())?;
@@ -376,13 +375,13 @@ pub struct BadgeCounts {
 
 /// Lazily check claude CLI auth. Called once from the frontend with a long
 /// delay so the subprocess never runs during the critical startup window.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn check_claude_auth() -> Result<bool, String> {
     Ok(local_claude::check_auth().await)
 }
 
-#[tauri::command]
-pub async fn get_badge_counts(state: State<'_, AppState>) -> Result<BadgeCounts, String> {
+#[autoforge_macros::command]
+pub async fn get_badge_counts(state: &AppState) -> Result<BadgeCounts, String> {
     debug!("[cmd] get_badge_counts start");
     let (chat_unread,): (i64,) = sqlx::query_as(
         "SELECT COUNT(*)
@@ -416,8 +415,8 @@ pub async fn get_badge_counts(state: State<'_, AppState>) -> Result<BadgeCounts,
     })
 }
 
-#[tauri::command]
-pub async fn pipeline_stats(state: State<'_, AppState>) -> Result<PipelineStats, String> {
+#[autoforge_macros::command]
+pub async fn pipeline_stats(state: &AppState) -> Result<PipelineStats, String> {
     let t0 = std::time::Instant::now();
     debug!("[cmd] pipeline_stats start");
     let concurrency = state.concurrency.status();
@@ -664,10 +663,10 @@ pub async fn pipeline_stats(state: State<'_, AppState>) -> Result<PipelineStats,
     result
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_concurrency_config(
     payload: UpdateConcurrencyConfig,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConcurrencyConfig, String> {
     let status = state.concurrency.update_config(
         payload.max_slots,
@@ -813,9 +812,9 @@ pub async fn update_concurrency_config(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_concurrency_config(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConcurrencyConfig, String> {
     let status = state.concurrency.status();
     let (wall_secs, idle_secs) = load_execution_limits(&state.db).await;
@@ -850,11 +849,11 @@ pub async fn get_concurrency_config(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_preview_environments(
     project_id: Option<String>,
     status: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<PreviewEnvironment>, String> {
     match (project_id, status) {
         (Some(project_id), Some(status)) => sqlx::query_as::<_, PreviewEnvironment>(
@@ -888,10 +887,10 @@ pub async fn list_preview_environments(
     }
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_test_sessions(
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<TestSession>, String> {
     if let Some(project_id) = project_id {
         sqlx::query_as::<_, TestSession>(
@@ -911,10 +910,10 @@ pub async fn list_test_sessions(
     }
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_scan_findings(
     test_session_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ScanFinding>, String> {
     if let Some(test_session_id) = test_session_id {
         sqlx::query_as::<_, ScanFinding>(
@@ -946,10 +945,10 @@ pub struct JobFailure {
 }
 
 /// Recent failed jobs (most recent first). Capped to avoid unbounded payloads.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_job_failures(
     limit: Option<i64>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<JobFailure>, String> {
     let limit = limit.unwrap_or(50).clamp(1, 200);
     sqlx::query_as::<_, JobFailure>(
@@ -962,10 +961,10 @@ pub async fn list_job_failures(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_admin_decisions(
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<AdminDecision>, String> {
     if let Some(project_id) = project_id {
         sqlx::query_as::<_, AdminDecision>(

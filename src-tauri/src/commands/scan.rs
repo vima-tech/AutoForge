@@ -1,12 +1,12 @@
+use crate::core::event::SharedSink;
 use crate::state::AppState;
-use tauri::{AppHandle, State};
 
 /// Manually trigger a proactive inspection scan for a project (design §6.2 mode B).
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn run_proactive_scan(
     project_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<(), String> {
     crate::tasks::scan::run_proactive(&state.db, &state.job_tx, &app, &project_id, "manual")
         .await

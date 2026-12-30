@@ -1,8 +1,8 @@
+use crate::core::event::SharedSink;
 use crate::models::conversation_archive::{
     ArchiveSearchHit, ArchivedMessage, ConversationArchiveDetail, ConversationArchiveSummary,
 };
 use crate::state::AppState;
-use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 const INNATE_SENDER: &str = "__innate__";
@@ -111,7 +111,7 @@ fn build_transcript(messages: &[ArchivedMessage]) -> String {
 /// 归档后台学习：把整段会议蒸馏成可复用经验存入 Innate，并在（已清空的）房间回一条
 /// 回执消息。best-effort——蒸馏不出东西或蒸馏器未配置时静默跳过，绝不影响归档结果。
 async fn learn_from_archive(
-    app: AppHandle,
+    app: SharedSink,
     db: crate::db::Db,
     conversation_id: String,
     title: String,
@@ -152,11 +152,11 @@ async fn learn_from_archive(
 }
 
 /// 归档会议室：把当前消息打包成不可变只读快照，随后清空会议室（房间保留可继续使用）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn archive_conversation(
     conversation_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ConversationArchiveSummary, String> {
     let conv: Option<(String, Option<String>, Option<String>)> =
         sqlx::query_as("SELECT type AS conv_type, name, project_id FROM conversations WHERE id=?")
@@ -315,9 +315,9 @@ pub async fn archive_conversation(
 }
 
 /// 归档列表（按归档时间倒序），不含完整消息快照。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_conversation_archives(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ConversationArchiveSummary>, String> {
     sqlx::query_as::<_, ConversationArchiveSummary>(
         "SELECT id, conversation_id, conv_type, title, project_id, project_name,
@@ -331,10 +331,10 @@ pub async fn list_conversation_archives(
 }
 
 /// 归档详情（含完整只读消息快照，供回顾渲染）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_conversation_archive(
     archive_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConversationArchiveDetail, String> {
     sqlx::query_as::<_, ConversationArchiveDetail>(
         "SELECT id, conversation_id, conv_type, title, project_id, project_name,
@@ -349,10 +349,10 @@ pub async fn get_conversation_archive(
 }
 
 /// 对归档消息正文做全文检索，返回摘要 + 命中次数 + 片段（按命中数倒序）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn search_conversation_archives(
     query: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ArchiveSearchHit>, String> {
     let q = query.trim();
     if q.is_empty() {
@@ -408,10 +408,10 @@ pub async fn search_conversation_archives(
 }
 
 /// 删除一条归档记录（归档内容只读，但允许整条移除以管理存储）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_conversation_archive(
     archive_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     sqlx::query("DELETE FROM conversation_archives WHERE id=?")
         .bind(&archive_id)

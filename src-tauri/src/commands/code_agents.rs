@@ -4,21 +4,20 @@ use crate::agents::code_agent::{CliCodeAgent, CliProfile, CodeAgent};
 use crate::models::code_agent::{CodeAgentRow, UpsertCodeAgent};
 use crate::models::code_agent_run::{CodeAgentRunLog, CodeAgentRunMeta};
 use crate::state::AppState;
-use tauri::State;
 use uuid::Uuid;
 
-#[tauri::command]
-pub async fn list_code_agents(state: State<'_, AppState>) -> Result<Vec<CodeAgentRow>, String> {
+#[autoforge_macros::command]
+pub async fn list_code_agents(state: &AppState) -> Result<Vec<CodeAgentRow>, String> {
     sqlx::query_as::<_, CodeAgentRow>("SELECT * FROM code_agents ORDER BY is_default DESC, created_at ASC")
         .fetch_all(&state.db)
         .await
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn upsert_code_agent(
     payload: UpsertCodeAgent,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<CodeAgentRow, String> {
     let extra_json = serde_json::to_string(&payload.extra_args).unwrap_or_else(|_| "[]".into());
     let model = payload.model.as_deref().map(str::trim).filter(|s| !s.is_empty());
@@ -89,8 +88,8 @@ pub async fn upsert_code_agent(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn delete_code_agent(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_code_agent(id: String, state: &AppState) -> Result<(), String> {
     // 不允许删掉最后一个默认；删默认前要求先改默认。
     let row = sqlx::query_as::<_, CodeAgentRow>("SELECT * FROM code_agents WHERE id=?")
         .bind(&id)
@@ -116,8 +115,8 @@ pub async fn delete_code_agent(id: String, state: State<'_, AppState>) -> Result
     Ok(())
 }
 
-#[tauri::command]
-pub async fn set_default_code_agent(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn set_default_code_agent(id: String, state: &AppState) -> Result<(), String> {
     let exists = sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM code_agents WHERE id=? AND enabled=1")
         .bind(&id)
         .fetch_one(&state.db)
@@ -139,11 +138,11 @@ pub async fn set_default_code_agent(id: String, state: State<'_, AppState>) -> R
 }
 
 /// 设置/清除项目级覆盖（code_agent_id=None → 跟随全局默认）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_project_code_agent(
     project_id: String,
     code_agent_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let val = code_agent_id.as_deref().filter(|s| !s.is_empty());
     sqlx::query("UPDATE projects SET code_agent_id=?, updated_at=datetime('now') WHERE id=?")
@@ -172,11 +171,11 @@ pub struct CodeAgentProbe {
 /// `probe_model=true` 时额外用配置的模型发一个极小 prompt，验证模型本身可用
 /// （捕捉模型名写错 / provider 未授权 / 额度耗尽等仅靠工具探测发现不了的问题）。
 /// 进页面自动检测传 false（轻量、不烧 token）；点「检测可用性」按钮传 true。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn check_code_agent_auth(
     id: String,
     probe_model: Option<bool>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<CodeAgentProbe, String> {
     let row = sqlx::query_as::<_, CodeAgentRow>("SELECT * FROM code_agents WHERE id=?")
         .bind(&id)
@@ -228,10 +227,10 @@ pub async fn check_code_agent_auth(
 
 /// 列出某个 CR 的代码 Agent 执行日志（轻量元信息，不含 stdout/stderr 正文）。
 /// 最新在前；上限 50 条足够覆盖一个 CR 的多次执行/重试。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_code_agent_runs(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<CodeAgentRunMeta>, String> {
     sqlx::query_as::<_, CodeAgentRunMeta>(
         "SELECT id, change_request_id, worktree_session_id, phase, kind, model, exit_code,
@@ -255,17 +254,17 @@ pub struct RunningCodeAgentLog {
 /// 取某 CR 运行中编码 Agent 的实时日志快照。前端中途进入「执行日志」时用它回灌已错过的开头
 /// （realtime 事件只能拿到订阅之后的增量），再据 `next_seq` 与增量事件去重无缝续接。
 /// 任务未运行/已结束时返回空（完整日志改由 `list_code_agent_runs` 落库列表呈现）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub fn get_running_code_agent_log(cr_id: String) -> RunningCodeAgentLog {
     let (text, next_seq) = crate::state::running_log_snapshot(&cr_id);
     RunningCodeAgentLog { text, next_seq }
 }
 
 /// 取单条执行日志的完整正文（stdout/stderr），用于详情查看。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_code_agent_run(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<CodeAgentRunLog>, String> {
     sqlx::query_as::<_, CodeAgentRunLog>("SELECT * FROM code_agent_run_logs WHERE id=?")
         .bind(&id)

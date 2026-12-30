@@ -1,7 +1,6 @@
 use crate::state::AppState;
 use serde::{Deserialize, Serialize};
 use std::path::{Component, PathBuf};
-use tauri::State;
 use tracing::warn;
 
 const MAX_PROJECT_FILE_BYTES: u64 = 2 * 1024 * 1024; // 2 MB per file
@@ -145,11 +144,11 @@ fn walk_project_files_with_prefix(
     results
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_project_files(
     project_id: String,
     conversation_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ProjectContextFile>, String> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")
@@ -214,11 +213,11 @@ pub async fn list_project_files(
     Ok(files)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn read_project_file(
     project_id: String,
     rel_path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let row: Option<(String,)> =
         sqlx::query_as("SELECT repo_path FROM projects WHERE id=?")
@@ -252,10 +251,10 @@ pub fn read_repo_file(repo_path: &str, rel_path: &str) -> Result<String, String>
     std::fs::read_to_string(&full_path).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_conversation_project_context(
     conversation_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<String>, String> {
     let paths: Vec<(String,)> = sqlx::query_as(
         "SELECT rel_path FROM conversation_project_context WHERE conversation_id=? ORDER BY added_at",
@@ -267,11 +266,11 @@ pub async fn list_conversation_project_context(
     Ok(paths.into_iter().map(|(p,)| p).collect())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn add_conversation_project_context(
     conversation_id: String,
     rel_path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     // Validate conversation exists and is a group with a project
     let row: Option<(String, Option<String>)> =
@@ -318,11 +317,11 @@ pub async fn add_conversation_project_context(
     Ok(())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn remove_conversation_project_context(
     conversation_id: String,
     rel_path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     sqlx::query(
         "DELETE FROM conversation_project_context WHERE conversation_id=? AND rel_path=?",

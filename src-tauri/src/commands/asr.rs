@@ -7,8 +7,8 @@
 //!
 //! 密钥不出 webview，留在后端配置里。转写文本是不可信外部输入，过 `has_obvious_injection`。
 
+use crate::core::event::SharedSink;
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use tauri::{AppHandle, State};
 
 use crate::core::asr_realtime::AsrCtl;
 use crate::state::AppState;
@@ -18,10 +18,10 @@ const MAX_SEGMENT_BYTES: usize = 25 * 1024 * 1024;
 
 /// 转写一整段 16kHz/单声道/16bit 小端 PCM（base64），经 DashScope 实时 WS 收集完整文本。
 /// 会议录音上传的长音频由前端切成多段、逐段调用本命令后拼接。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn transcribe_recording_segment(
     pcm_base64: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let bytes = B64
         .decode(pcm_base64.trim())
@@ -49,11 +49,11 @@ const SEGMENT_SAMPLES: usize = 240 * 16000;
 /// 兜底入口：当浏览器 WebView 解不出某音频格式时，前端把**原始文件字节**(base64) 交后端，
 /// 用 symphonia 内置解码（mp3/m4a-aac/wav/flac/ogg-vorbis）→ 16k 单声道 PCM → 分段经
 /// DashScope 实时 WS 转写 → 拼接完整文本。`mime` 作格式探测提示。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn transcribe_recording_file(
     file_base64: String,
     mime: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let bytes = B64
         .decode(file_base64.trim())
@@ -93,15 +93,15 @@ pub async fn transcribe_recording_file(
 // ── 实时语音识别（阿里 DashScope 流式）────────────────────────────────────────
 
 /// 开启一个实时识别会话，返回 session_id。结果经 `autoforge://event` 的 AsrResult 推送。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn asr_realtime_start(
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<String, String> {
     let session_id = uuid::Uuid::new_v4().to_string();
     let tx = crate::core::asr_realtime::start_session(
         &state.db,
-        std::sync::Arc::new(app.clone()),
+        app,
         session_id.clone(),
     )
     .await?;
@@ -110,11 +110,11 @@ pub async fn asr_realtime_start(
 }
 
 /// 向实时会话推送一帧 PCM 音频（base64，16kHz 单声道 16bit）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn asr_realtime_feed(
     session_id: String,
     audio_base64: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let bytes = B64
         .decode(audio_base64.trim())
@@ -126,10 +126,10 @@ pub async fn asr_realtime_feed(
 }
 
 /// 结束实时会话（发送 finish-task 并清理）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn asr_realtime_stop(
     session_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     if let Some(tx) = state.asr_sessions.lock().await.remove(&session_id) {
         let _ = tx.send(AsrCtl::Finish);

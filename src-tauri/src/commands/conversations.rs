@@ -1,3 +1,4 @@
+use crate::core::event::SharedSink;
 use crate::commands::attachments_common::{
     attachment_path_from_rel, sanitize_file_name, validate_attachment, MAX_ATTACHMENT_BYTES,
 };
@@ -11,13 +12,12 @@ use base64::{engine::general_purpose, Engine as _};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
-use tauri::{AppHandle, State};
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_conversations(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ConversationDetail>, String> {
     let t0 = std::time::Instant::now();
     debug!("[cmd] list_conversations start");
@@ -175,10 +175,10 @@ async fn ensure_direct_conversations(db: &crate::db::Db) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_messages(
     conversation_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<Message>, String> {
     debug!("[cmd] list_messages conv={}", conversation_id);
     sqlx::query_as::<_, Message>(
@@ -198,10 +198,10 @@ pub async fn list_messages(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn send_message(
     payload: SendMessage,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Message, String> {
     let id = Uuid::new_v4().to_string();
 
@@ -223,10 +223,10 @@ pub async fn send_message(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn import_attachment(
     payload: AttachmentUpload,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConversationAttachment, String> {
     let conversation_exists: Option<(String,)> =
         sqlx::query_as("SELECT id FROM conversations WHERE id=?")
@@ -301,10 +301,10 @@ pub async fn import_attachment(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_conversation_attachments(
     conversation_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ConversationAttachment>, String> {
     let conversation_exists: Option<(String,)> =
         sqlx::query_as("SELECT id FROM conversations WHERE id=?")
@@ -328,10 +328,10 @@ pub async fn list_conversation_attachments(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn attachment_data_url(
     attachment_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let attachment = load_attachment(&state.db, &attachment_id).await?;
     if attachment.kind != "image" {
@@ -349,10 +349,10 @@ pub async fn attachment_data_url(
     ))
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn open_attachment(
     attachment_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let attachment = load_attachment(&state.db, &attachment_id).await?;
     let path = attachment_path_from_rel(&attachment.rel_path)?;
@@ -385,14 +385,14 @@ async fn load_attachment(
         .ok_or_else(|| "附件不存在".to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_group_conversation(
     name: String,
     member_ids: Vec<String>,
     color: Option<String>,
     initial: Option<String>,
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConversationDetail, String> {
     let id = Uuid::new_v4().to_string();
     let color = color.unwrap_or_else(|| "#e8772e".to_string());
@@ -447,12 +447,12 @@ pub async fn create_group_conversation(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_group_conversation(
     conversation_id: String,
     name: String,
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConversationDetail, String> {
     let conv = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -508,11 +508,11 @@ pub async fn update_group_conversation(
     conversation_detail(&state.db, updated).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn add_conversation_member(
     conversation_id: String,
     agent_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConversationDetail, String> {
     let conv = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -542,11 +542,11 @@ pub async fn add_conversation_member(
     conversation_detail(&state.db, conv).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn remove_conversation_member(
     conversation_id: String,
     agent_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ConversationDetail, String> {
     let conv = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -581,10 +581,10 @@ pub async fn remove_conversation_member(
 
 /// 软删除单条消息：只把 messages.deleted_at 打上时间戳，从会议室气泡列表隐藏，
 /// 消息本体仍保留在库中（可后续恢复/审计）。幂等（已删除的再删无副作用）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn soft_delete_message(
     message_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let affected = sqlx::query(
         "UPDATE messages SET deleted_at = datetime('now')
@@ -611,10 +611,10 @@ pub async fn soft_delete_message(
     Ok(())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_group_conversation(
     conversation_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let conv = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -681,10 +681,10 @@ pub async fn delete_group_conversation(
     Ok(())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn clear_conversation_messages(
     conversation_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let exists: Option<(String,)> = sqlx::query_as("SELECT id FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -789,10 +789,10 @@ async fn delete_conversation_task_records(
     Ok(())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn mark_conversation_read(
     conversation_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     debug!("[cmd] mark_conversation_read conv={}", conversation_id);
     let exists: Option<(String,)> = sqlx::query_as("SELECT id FROM conversations WHERE id=?")
@@ -928,10 +928,10 @@ async fn unread_count(db: &crate::db::Db, conversation_id: &str) -> Result<i64, 
     Ok(count)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn toggle_message_context(
     message_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Message, String> {
     sqlx::query("UPDATE messages SET excluded_from_context = NOT excluded_from_context WHERE id=?")
         .bind(&message_id)
@@ -946,13 +946,13 @@ pub async fn toggle_message_context(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn agent_reply(
     conversation_id: String,
     agent_id: String,
     window_size: Option<i64>,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<Message, String> {
     let t0 = std::time::Instant::now();
     let limit = window_size.unwrap_or(20).clamp(5, 100);

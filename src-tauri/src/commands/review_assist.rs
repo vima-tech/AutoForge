@@ -9,7 +9,6 @@
 
 use crate::db::Db;
 use crate::state::AppState;
-use tauri::State;
 
 /// 取某 CR 关联需求的标题与描述（供生成时提供需求上下文）。缺失则返回空串，不阻断。
 async fn cr_issue_brief(db: &Db, cr_id: &str) -> (String, String) {
@@ -109,10 +108,10 @@ async fn generate_for_role(
 }
 
 /// 生成 CR 的 AI 预审摘要（Markdown）。供「代码审核」页操作者主动触发，减负人审。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn generate_code_review_summary(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     generate_for_role(
         &state.db,
@@ -124,19 +123,19 @@ pub async fn generate_code_review_summary(
 }
 
 /// 读取已生成的最新 AI 预审摘要（无则空串）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_code_review_summary(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     Ok(latest_output(&state.db, "code_reviewer", &cr_id).await.unwrap_or_default())
 }
 
 /// 生成 CR 的发布说明（JSON：kind/headline/body 的原文字符串）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn generate_release_notes(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     generate_for_role(
         &state.db,
@@ -148,10 +147,10 @@ pub async fn generate_release_notes(
 }
 
 /// 读取已生成的最新发布说明（无则空串）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_release_notes(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     Ok(latest_output(&state.db, "release_notes", &cr_id).await.unwrap_or_default())
 }

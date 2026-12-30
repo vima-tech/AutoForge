@@ -5,7 +5,6 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use tauri::State;
 use tracing::warn;
 use uuid::Uuid;
 
@@ -643,10 +642,10 @@ async fn cleanup_material_file_records(project_id: &str, state: &AppState) -> Re
 
 // ── Folder CRUD ───────────────────────────────────────────────────────────────
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_material_folders(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<MaterialFolder>, String> {
     ensure_and_sync_docs(&project_id, &state).await?;
     sync_deleted_folders(&project_id, &state).await?;
@@ -661,12 +660,12 @@ pub async fn list_material_folders(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_material_folder(
     project_id: String,
     parent_id: Option<String>,
     name: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MaterialFolder, String> {
     let name = name.trim().to_string();
     if name.is_empty() {
@@ -685,11 +684,11 @@ pub async fn create_material_folder(
     Ok(folder)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn rename_material_folder(
     id: String,
     name: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MaterialFolder, String> {
     let name = name.trim().to_string();
     if name.is_empty() {
@@ -710,10 +709,10 @@ pub async fn rename_material_folder(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_material_folder(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<bool, String> {
     let Some(folder) =
         sqlx::query_as::<_, MaterialFolder>("SELECT * FROM material_folders WHERE id = ?")
@@ -791,11 +790,11 @@ pub async fn delete_material_folder(
 
 // ── File CRUD ─────────────────────────────────────────────────────────────────
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_material_files(
     project_id: String,
     folder_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<MaterialFile>, String> {
     ensure_and_sync_docs(&project_id, &state).await?;
     sync_deleted_folders(&project_id, &state).await?;
@@ -823,12 +822,12 @@ pub async fn list_material_files(
     rows.map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn search_material_files(
     project_id: String,
     query: String,
     ai_mode: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<MaterialSearchResult>, String> {
     ensure_and_sync_docs(&project_id, &state).await?;
     sync_deleted_folders(&project_id, &state).await?;
@@ -1014,14 +1013,14 @@ pub async fn search_material_files(
     Ok(results)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn import_material_file(
     project_id: String,
     folder_id: Option<String>,
     file_name: String,
     mime_hint: String,
     data_base64: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MaterialFile, String> {
     let raw = general_purpose::STANDARD
         .decode(&data_base64)
@@ -1139,11 +1138,11 @@ pub async fn import_material_file(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn move_material_file(
     id: String,
     folder_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MaterialFile, String> {
     let file = sqlx::query_as::<_, MaterialFile>("SELECT * FROM material_files WHERE id = ?")
         .bind(&id)
@@ -1199,12 +1198,12 @@ pub async fn move_material_file(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_material_file_meta(
     id: String,
     description: Option<String>,
     tags: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MaterialFile, String> {
     sqlx::query(
         "UPDATE material_files
@@ -1228,8 +1227,8 @@ pub async fn update_material_file_meta(
         .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
-pub async fn delete_material_file(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_material_file(id: String, state: &AppState) -> Result<(), String> {
     let file = sqlx::query_as::<_, MaterialFile>("SELECT * FROM material_files WHERE id = ?")
         .bind(&id)
         .fetch_optional(&state.db)
@@ -1252,8 +1251,8 @@ pub async fn delete_material_file(id: String, state: State<'_, AppState>) -> Res
     Ok(())
 }
 
-#[tauri::command]
-pub async fn open_material_file(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn open_material_file(id: String, state: &AppState) -> Result<(), String> {
     let file = sqlx::query_as::<_, MaterialFile>("SELECT * FROM material_files WHERE id = ?")
         .bind(&id)
         .fetch_one(&state.db)
@@ -1278,10 +1277,10 @@ pub async fn open_material_file(id: String, state: State<'_, AppState>) -> Resul
         .map_err(|e| format!("无法打开文件：{}", e))
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn material_file_data_url(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let file = sqlx::query_as::<_, MaterialFile>("SELECT * FROM material_files WHERE id = ?")
         .bind(&id)
@@ -1323,10 +1322,10 @@ fn is_text_mime(mime: &str) -> bool {
         )
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn ai_organize_materials(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let files = sqlx::query_as::<_, MaterialFile>(
         "SELECT * FROM material_files WHERE project_id = ? ORDER BY original_name",
@@ -1563,9 +1562,9 @@ pub async fn ai_organize_materials(
 
 // ── Backup ────────────────────────────────────────────────────────────────────
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_material_backup_config(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MaterialBackupConfig, String> {
     sqlx::query_as::<_, MaterialBackupConfig>(
         "SELECT * FROM material_backup_config WHERE id = 'singleton'",
@@ -1575,12 +1574,12 @@ pub async fn get_material_backup_config(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_material_backup_config(
     provider: String,
     config_json: String,
     enabled: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MaterialBackupConfig, String> {
     let _: serde_json::Value =
         serde_json::from_str(&config_json).map_err(|_| "config_json 不是有效的 JSON")?;
@@ -1606,11 +1605,11 @@ pub async fn update_material_backup_config(
     .map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn backup_material_files(
     project_id: String,
     file_ids: Vec<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let config = sqlx::query_as::<_, MaterialBackupConfig>(
         "SELECT * FROM material_backup_config WHERE id = 'singleton'",

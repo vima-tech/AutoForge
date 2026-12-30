@@ -1,11 +1,10 @@
 use crate::models::security_audit::SecurityAudit;
 use crate::state::AppState;
-use tauri::State;
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_security_audits(
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<SecurityAudit>, String> {
     match project_id {
         Some(pid) => sqlx::query_as::<_, SecurityAudit>(

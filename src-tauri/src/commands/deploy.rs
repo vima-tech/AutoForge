@@ -3,7 +3,6 @@ use crate::models::project::Project;
 use crate::state::AppState;
 use serde::Deserialize;
 use std::time::Duration;
-use tauri::State;
 use uuid::Uuid;
 
 #[derive(Debug, Deserialize, Default)]
@@ -31,10 +30,10 @@ struct CmdSection {
     command: Option<String>,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_deployments(
     project_id: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<Deployment>, String> {
     match project_id {
         Some(pid) => sqlx::query_as::<_, Deployment>(
@@ -55,11 +54,11 @@ pub async fn list_deployments(
 
 /// Generate (but do NOT run) a deploy shell script. Stored as `pending_confirm`.
 /// Execution requires an explicit `confirm_deploy` — the third human gate (design §4.3 Layer 3).
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn generate_deploy_script(
     project_id: String,
     target_env: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Deployment, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
         .bind(&project_id)
@@ -102,11 +101,11 @@ pub async fn generate_deploy_script(
 
 /// Edit a not-yet-run deploy script. Only `pending_confirm` deployments are
 /// editable — a script that already ran (or is running) must not be mutated.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_deploy_script(
     deployment_id: String,
     script: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Deployment, String> {
     let dep = sqlx::query_as::<_, Deployment>("SELECT * FROM deployments WHERE id=?")
         .bind(&deployment_id)
@@ -135,10 +134,10 @@ pub async fn update_deploy_script(
 
 /// Delete a deployment record. A running deploy cannot be deleted (let it finish
 /// or fail first) to avoid orphaning an in-flight process.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_deployment(
     deployment_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let dep = sqlx::query_as::<_, Deployment>("SELECT * FROM deployments WHERE id=?")
         .bind(&deployment_id)
@@ -160,10 +159,10 @@ pub async fn delete_deployment(
 }
 
 /// Execute a previously-generated deploy script. This is the gated, irreversible action.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn confirm_deploy(
     deployment_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Deployment, String> {
     let dep = sqlx::query_as::<_, Deployment>("SELECT * FROM deployments WHERE id=?")
         .bind(&deployment_id)

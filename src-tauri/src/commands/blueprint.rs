@@ -10,13 +10,13 @@
 //! - `get_blueprint_draft`：恢复某项目当前草稿 + 对话历史。
 //! - `apply_blueprint_draft`：定稿 = PRD 写 docs、规格写 specs+DB、勾选任务入 triage 池。
 
+use crate::core::event::SharedSink;
 use crate::models::blueprint::{
     BlueprintDraft, BlueprintDraftSummary, BlueprintDraftView, BlueprintMessage, BlueprintSpec,
     BlueprintTask,
 };
 use crate::state::AppState;
 use serde::Deserialize;
-use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 const BLUEPRINT_SYSTEM_KIND: &str = "spec_writer";
@@ -364,11 +364,11 @@ pub(crate) async fn apply_answer(
 }
 
 /// 命令：回答孵化台起草 Agent 的追问，清挂起态、返回更新后的草稿视图（断点续跑，见 §3.2）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn answer_blueprint_question(
     draft_id: String,
     answer: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<BlueprintDraftView, String> {
     let answer = answer.trim().to_string();
     if answer.is_empty() {
@@ -513,13 +513,13 @@ async fn run_blueprint_backend(
 /// 步骤1：根据大需求起草一条**新的**蓝图草稿并持久（孵化台支持每项目多条大需求，不再清旧草稿）。
 /// `ref_files`：用户勾选引用的项目文件（相对仓库根），读出后作为重点上下文注入。
 /// `backend`：分析后端——`"analysis"`（默认，需求分析专家 LLM）或 `"code_agent"`（编码 Agent 读仓库）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn start_blueprint_draft(
     project_id: String,
     brief: String,
     ref_files: Vec<String>,
     backend: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<BlueprintDraftView, String> {
     let brief = brief.trim().to_string();
     if brief.is_empty() {
@@ -647,12 +647,12 @@ pub async fn start_blueprint_draft(
 
 /// 步骤2：自然语言指令修正草稿。AI 收到当前草稿（含稳定 id）+ 对话历史 + 指令，
 /// 回传整份更新草稿（保留 id，新增项可省略 id 由我们补），存库并记一轮对话。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn refine_blueprint_draft(
     draft_id: String,
     instruction: String,
     backend: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<BlueprintDraftView, String> {
     let instruction = instruction.trim().to_string();
     if instruction.is_empty() {
@@ -777,13 +777,13 @@ pub async fn refine_blueprint_draft(
 }
 
 /// 步骤2'：人工手改落库（前端发回编辑后的整份 PRD/规格/任务）。不记对话、不调 AI。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn patch_blueprint_draft(
     draft_id: String,
     prd_markdown: String,
     specs: Vec<BlueprintSpec>,
     tasklist: Vec<BlueprintTask>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<BlueprintDraft, String> {
     let draft = fetch_draft(&state.db, &draft_id).await?;
     if draft.status == "coding" {
@@ -816,10 +816,10 @@ pub async fn patch_blueprint_draft(
 }
 
 /// 按 draft_id 恢复一条大需求的草稿 + 对话历史（无则返回 null）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_blueprint_draft(
     draft_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Option<BlueprintDraftView>, String> {
     let exists: Option<(String,)> =
         sqlx::query_as("SELECT id FROM blueprint_drafts WHERE id = ?")
@@ -849,10 +849,10 @@ fn derive_display_status(status: &str, cr_status: Option<&str>) -> String {
 }
 
 /// 孵化台左栏：列出某项目全部大需求草稿（含派生状态、规格/任务计数）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_blueprint_drafts(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<BlueprintDraftSummary>, String> {
     type Row = (String, String, String, String, String, String, String, Option<String>, String);
     let rows: Vec<Row> = sqlx::query_as(
@@ -894,10 +894,10 @@ pub async fn list_blueprint_drafts(
 }
 
 /// 删除一条大需求草稿（含其对话）。已进入编码的不再删除（保留回链）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_blueprint_draft(
     draft_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let draft = fetch_draft(&state.db, &draft_id).await?;
     if draft.status == "coding" {
@@ -940,11 +940,11 @@ fn compose_work_context(draft: &BlueprintDraft) -> String {
 }
 
 /// 可选副作用：把 PRD 写入 .autoforge/docs、规格登记 specs（编码开发不依赖它，但方便留档）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn apply_blueprint_draft(
     draft_id: String,
     write_tasklist_doc: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let draft = fetch_draft(&state.db, &draft_id).await?;
     let repo_path: String =
@@ -987,11 +987,11 @@ pub async fn apply_blueprint_draft(
 /// 编码开发：把当前大需求**直接**落为一条 issue + CR + 编码执行（跳过前置需求审核），
 /// 蓝图内容作为 work_context 注入编码工单。代码审核（review_2）仍是合并唯一闸门。
 /// 镜像会议室「立即编码」express 路径，不破坏「双审核 / 合并唯一入口」架构。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn code_blueprint_draft(
     draft_id: String,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<String, String> {
     let draft = fetch_draft(&state.db, &draft_id).await?;
     if draft.status == "coding" {

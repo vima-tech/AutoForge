@@ -1,12 +1,11 @@
 use crate::models::notify::{NotifyChannel, NotifyChannelView};
 use crate::state::AppState;
 use serde::Deserialize;
-use tauri::State;
 use uuid::Uuid;
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_notify_channels(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<NotifyChannelView>, String> {
     let rows = sqlx::query_as::<_, NotifyChannel>(
         "SELECT * FROM notify_channels ORDER BY created_at DESC",
@@ -34,10 +33,10 @@ fn default_true() -> bool {
     true
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_notify_channel(
     payload: NotifyChannelPayload,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<NotifyChannelView, String> {
     let id = Uuid::new_v4().to_string();
     let secret = if payload.secret.trim().is_empty() {
@@ -62,11 +61,11 @@ pub async fn create_notify_channel(
     fetch_view(&state, &id).await
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn update_notify_channel(
     id: String,
     payload: NotifyChannelPayload,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<NotifyChannelView, String> {
     if payload.secret.trim().is_empty() {
         // secret 留空 = 保留原值，不动 secret 列。
@@ -101,7 +100,7 @@ pub async fn update_notify_channel(
     fetch_view(&state, &id).await
 }
 
-async fn fetch_view(state: &State<'_, AppState>, id: &str) -> Result<NotifyChannelView, String> {
+async fn fetch_view(state: &&AppState, id: &str) -> Result<NotifyChannelView, String> {
     let row = sqlx::query_as::<_, NotifyChannel>("SELECT * FROM notify_channels WHERE id=?")
         .bind(id)
         .fetch_one(&state.db)
@@ -110,8 +109,8 @@ async fn fetch_view(state: &State<'_, AppState>, id: &str) -> Result<NotifyChann
     Ok(NotifyChannelView::from(row))
 }
 
-#[tauri::command]
-pub async fn delete_notify_channel(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_notify_channel(id: String, state: &AppState) -> Result<(), String> {
     sqlx::query("DELETE FROM notify_channels WHERE id=?")
         .bind(&id)
         .execute(&state.db)
@@ -120,19 +119,19 @@ pub async fn delete_notify_channel(id: String, state: State<'_, AppState>) -> Re
     Ok(())
 }
 
-#[tauri::command]
-pub async fn test_notify_channel(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn test_notify_channel(id: String, state: &AppState) -> Result<(), String> {
     crate::core::notify::send_test(&id, &state.db).await
 }
 
 /// 微信 ClawBot 扫码绑定第 1 步：申请二维码。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn clawbot_start_login() -> Result<crate::core::notify::ClawbotQrStart, String> {
     crate::core::notify::clawbot_qr_start().await
 }
 
 /// 微信 ClawBot 扫码绑定第 2 步：轮询扫码状态（前端循环调用）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn clawbot_poll_login(
     qrcode: String,
     base_url: String,

@@ -1,7 +1,6 @@
 use crate::models::intake::IntakeConfig;
 use crate::models::widget::WidgetToken;
 use crate::state::AppState;
-use tauri::State;
 use uuid::Uuid;
 
 /// 生成一个新的 widget token 字符串（122 bit 随机，足够作公开接入凭据）。
@@ -120,10 +119,10 @@ async fn insert_widget_token(
 }
 
 /// 列出某项目的所有接入 token（管理用）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_widget_tokens(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<WidgetToken>, String> {
     sqlx::query_as::<_, WidgetToken>(
         "SELECT * FROM widget_tokens WHERE project_id = ? ORDER BY created_at DESC",
@@ -136,11 +135,11 @@ pub async fn list_widget_tokens(
 
 /// 为项目签发反馈 widget（triage）token：轮换式——吊销现有 enabled triage 再发新的，
 /// 保证每个项目至多一条 enabled triage（与 0075 唯一索引一致）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn create_widget_token(
     project_id: String,
     label: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<WidgetToken, String> {
     let label = label.unwrap_or_else(|| "默认".to_string());
     rotate_token(&state.db, &project_id, "triage", &label).await
@@ -148,30 +147,30 @@ pub async fn create_widget_token(
 
 /// 取项目的 webhook 接入 token（mode=flow，无则自动签发）。
 /// 这是「需求入口」里展示给外部集成用的 Bearer 凭证，命中即自动进分析队列。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_project_webhook_token(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<WidgetToken, String> {
     ensure_token(&state.db, &project_id, "flow", "需求入口").await
 }
 
 /// 轮换项目的 webhook 接入 token：吊销现有所有 enabled 的 flow token，签发一个新的。
 /// 旧 token 立即失效（用于泄露后重置）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn regenerate_project_webhook_token(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<WidgetToken, String> {
     rotate_token(&state.db, &project_id, "flow", "需求入口").await
 }
 
 /// 启用/吊销一个接入 token（吊销即 enabled=0，立即失效，不影响其它 token）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_widget_token_enabled(
     id: String,
     enabled: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     sqlx::query("UPDATE widget_tokens SET enabled = ? WHERE id = ?")
         .bind(enabled as i64)
@@ -183,8 +182,8 @@ pub async fn set_widget_token_enabled(
 }
 
 /// 删除一个 widget token。
-#[tauri::command]
-pub async fn delete_widget_token(id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn delete_widget_token(id: String, state: &AppState) -> Result<(), String> {
     sqlx::query("DELETE FROM widget_tokens WHERE id = ?")
         .bind(&id)
         .execute(&state.db)
@@ -198,10 +197,10 @@ pub async fn delete_widget_token(id: String, state: State<'_, AppState>) -> Resu
 /// 但 widget.js 提交时带 `?src=widget` 来源标记，webhook 端据此**强制落入待整理池**
 /// （不自动烧 AI 预算）—— 见 intake/webhook.rs。来源标记只能把模式降级为 triage，
 /// 不能提权为 flow，故公开嵌入此 token 不会让匿名访客绕过待整理直接进分析队列。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_widget_snippet(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let cfg = sqlx::query_as::<_, IntakeConfig>("SELECT * FROM intake_configs WHERE id='singleton'")
         .fetch_optional(&state.db)

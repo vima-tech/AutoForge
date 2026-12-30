@@ -2,7 +2,6 @@ use crate::models::project::Project;
 use crate::models::spec::ProjectSpec;
 use crate::state::AppState;
 use std::path::PathBuf;
-use tauri::State;
 use tracing::warn;
 use uuid::Uuid;
 
@@ -178,10 +177,10 @@ fn update_claude_md_spec_section(repo_path: &str) {
 
 // ── Commands ──────────────────────────────────────────────────────────────────
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_project_specs(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ProjectSpec>, String> {
     sqlx::query_as::<_, ProjectSpec>(
         "SELECT * FROM project_specs WHERE project_id = ?
@@ -200,7 +199,7 @@ fn normalize_injection(mode: &str) -> Result<String, String> {
     }
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn upsert_project_spec(
     project_id: String,
@@ -210,7 +209,7 @@ pub async fn upsert_project_spec(
     content: String,
     description: Option<String>,
     injection: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<ProjectSpec, String> {
     let title = title.trim().to_string();
     if title.is_empty() {
@@ -333,10 +332,10 @@ pub async fn upsert_project_spec(
     Ok(spec)
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn delete_project_spec(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<bool, String> {
     let Some(spec) =
         sqlx::query_as::<_, ProjectSpec>("SELECT * FROM project_specs WHERE id = ?")
@@ -649,19 +648,19 @@ pub async fn reconcile_specs_from_disk(
 }
 
 /// 扫描 / 反向对账 `.autoforge/specs/*.md` 与索引（薄命令，委托 reconcile）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn scan_spec_files(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     reconcile_specs_from_disk(&project_id, &state).await
 }
 
 /// 取规格全文：db 源返回内联 content；file 源经守卫读盘。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_spec_content(
     id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let spec = sqlx::query_as::<_, ProjectSpec>("SELECT * FROM project_specs WHERE id = ?")
         .bind(&id)
@@ -683,11 +682,11 @@ pub async fn get_spec_content(
 }
 
 /// 轻量切换注入档位（不重写文件）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn set_spec_injection(
     id: String,
     injection: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<bool, String> {
     let injection = normalize_injection(&injection)?;
     let res = sqlx::query("UPDATE project_specs SET injection = ?, updated_at = ? WHERE id = ?")
@@ -717,10 +716,10 @@ struct AiSpecPlan {
     testing: Vec<AiSpecItem>,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn ai_generate_specs(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let Some(project) =
         sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id = ?")

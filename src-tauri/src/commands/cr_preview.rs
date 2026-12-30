@@ -12,6 +12,7 @@
 //! When the project has no preview config the status is `no_config` / kind `none`,
 //! and the frontend collapses the preview area (fallback C).
 
+use crate::core::event::SharedSink;
 use crate::core::git::GitProxy;
 use crate::models::change_request::ChangeRequest;
 use crate::models::project::Project;
@@ -20,7 +21,6 @@ use crate::state::{worktrees_base, AppState, ChildHandle, DevServerHandle};
 use serde::{Deserialize, Serialize};
 use std::process::Stdio;
 use std::sync::Arc;
-use tauri::State;
 use tokio::sync::Mutex;
 
 #[derive(Debug, Deserialize)]
@@ -269,7 +269,7 @@ fn log_stdio(path: &std::path::Path, command: &str, cwd: &str) -> Result<(Stdio,
 }
 
 /// Tail of the per-CR preview log (stdout+stderr). Empty when nothing ran yet.
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_cr_preview_log(cr_id: String) -> Result<String, String> {
     match std::fs::read_to_string(preview_log_path(&cr_id)) {
         Ok(s) if s.len() > 16000 => Ok(s[s.len() - 16000..].to_string()),
@@ -319,10 +319,10 @@ async fn load_ctx(
     Ok((project, session))
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_cr_preview(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<CrPreviewStatus, String> {
     let (project, session) = load_ctx(&state.db, &cr_id).await?;
 
@@ -396,10 +396,10 @@ pub async fn get_cr_preview(
     })
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn start_cr_preview(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<CrPreviewStatus, String> {
     let (project, session) = load_ctx(&state.db, &cr_id).await?;
     let session = session.ok_or_else(|| "该变更尚无 worktree 会话（实现未开始或已清理）".to_string())?;
@@ -496,10 +496,10 @@ pub struct MiniappBuildResult {
 /// 编译微信小程序 CR：**一次性跑 build 命令到结束**，不像 dev server 那样长驻/探活。
 /// stdout+stderr 写入与 web 预览同一份日志文件（前端 `start_preview_log_tail` 可实时订阅），
 /// 退出后探测产物目录返回。产物可用微信开发者工具打开（档位 1：手动；档位 2 见 §3.3 CLI 拉起）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn build_cr_miniapp(
     cr_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<MiniappBuildResult, String> {
     let (project, session) = load_ctx(&state.db, &cr_id).await?;
     let session = session.ok_or_else(|| "该变更尚无 worktree 会话（实现未开始或已清理）".to_string())?;
@@ -597,8 +597,8 @@ fn find_miniapp_artifact(worktree: &str) -> Option<String> {
         .map(|rel| rel.to_string())
 }
 
-#[tauri::command]
-pub async fn stop_cr_preview(cr_id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn stop_cr_preview(cr_id: String, state: &AppState) -> Result<(), String> {
     let mut servers = state.dev_servers.lock().await;
     for key in [format!("cr:{cr_id}"), format!("cr:app:{cr_id}")] {
         if let Some(handle) = servers.remove(&key) {
@@ -613,8 +613,8 @@ pub async fn stop_cr_preview(cr_id: String, state: State<'_, AppState>) -> Resul
 /// Escape hatch D for `tauri` projects: launch the native desktop window
 /// (`dev.app_command`) in the worktree. The iframe can only show the web
 /// frontend; this opens the real shell. Tracked so `stop_cr_preview` can kill it.
-#[tauri::command]
-pub async fn launch_cr_app(cr_id: String, state: State<'_, AppState>) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn launch_cr_app(cr_id: String, state: &AppState) -> Result<(), String> {
     let (project, session) = load_ctx(&state.db, &cr_id).await?;
     let session = session.ok_or_else(|| "无 worktree 会话".to_string())?;
     let spec = effective_spec(crate::commands::run_config::effective_config(&project).as_deref(), &session.worktree_path)
@@ -690,10 +690,10 @@ pub struct BranchInfo {
 }
 
 /// 列出项目本地分支（含当前/main/dev 标记），供左侧下拉选择。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_local_branches(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<BranchInfo>, String> {
     let project = load_project(&state.db, &project_id).await?;
     let git = GitProxy::new(&project.repo_path);
@@ -812,11 +812,11 @@ async fn ensure_branch_worktree(repo_path: &str, branch: &str, wt_path: &str) ->
 }
 
 /// 启动指定分支的预览（web dev server 或 tauri 桌面应用），随机空闲端口避冲突。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn start_branch_preview(
     project_id: String,
     branch: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<BranchPreviewStatus, String> {
     let project = load_project(&state.db, &project_id).await?;
     let wt_path = branch_wt_path(&project_id, &branch);
@@ -887,10 +887,10 @@ pub async fn start_branch_preview(
 }
 
 /// 列出当前项目所有正在运行的分支预览（已退出的句柄顺带清理）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_branch_previews(
     project_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<BranchPreviewStatus>, String> {
     let project = load_project(&state.db, &project_id).await?;
     let kind = effective_spec(crate::commands::run_config::effective_config(&project).as_deref(), &project.repo_path)
@@ -947,11 +947,11 @@ pub async fn list_branch_previews(
 }
 
 /// 停止某分支预览（仅杀进程，保留 worktree 以便快速重启）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn stop_branch_preview(
     project_id: String,
     branch: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<(), String> {
     let key = format!("branch:{project_id}:{branch}");
     let mut servers = state.dev_servers.lock().await;
@@ -964,7 +964,7 @@ pub async fn stop_branch_preview(
 }
 
 /// 某分支预览的启动日志尾部。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn get_branch_preview_log(project_id: String, branch: String) -> Result<String, String> {
     match std::fs::read_to_string(preview_log_path(&branch_log_key(&project_id, &branch))) {
         Ok(s) if s.len() > 16000 => Ok(s[s.len() - 16000..].to_string()),
@@ -1009,8 +1009,8 @@ fn log_key_from_sig(sig: &str) -> Option<String> {
 }
 
 /// 启动某日志弹窗的实时 tail。重复启动同一 sig 会先停旧任务（处理重订阅/重挂载）。
-#[tauri::command]
-pub async fn start_preview_log_tail(app: tauri::AppHandle, sig: String) -> Result<(), String> {
+#[autoforge_macros::command]
+pub async fn start_preview_log_tail(app: SharedSink, sig: String) -> Result<(), String> {
     let Some(file_key) = log_key_from_sig(&sig) else {
         return Err(format!("无法解析日志标识: {sig}"));
     };
@@ -1080,7 +1080,7 @@ pub async fn start_preview_log_tail(app: tauri::AppHandle, sig: String) -> Resul
 }
 
 /// 停止某日志弹窗的 tail（前端关闭弹窗时调用）。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn stop_preview_log_tail(sig: String) -> Result<(), String> {
     if let Some(h) = preview_tailers().lock().unwrap().remove(&sig) {
         h.abort();

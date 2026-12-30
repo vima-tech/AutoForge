@@ -1,3 +1,4 @@
+use crate::core::event::SharedSink;
 use crate::core::event;
 use crate::models::agent::Agent;
 use crate::models::conversation::{Conversation, ConversationAttachment, Message};
@@ -7,7 +8,6 @@ use futures::future::join_all;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
-use tauri::{AppHandle, State};
 use tracing::{info, warn};
 use uuid::Uuid;
 
@@ -68,11 +68,11 @@ struct ArtifactPayload {
     body: String,
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn start_conversation_task(
     payload: StartConversationTask,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<ConversationTask, String> {
     let conversation = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&payload.conversation_id)
@@ -139,7 +139,7 @@ pub async fn start_conversation_task(
         project_id: conversation.project_id.clone(),
         ..Default::default()
     };
-    tauri::async_runtime::spawn(crate::core::trace::with_tags(trace_tags, async move {
+    tokio::spawn(crate::core::trace::with_tags(trace_tags, async move {
         if let Err(e) = execute_conversation_task(
             db.clone(),
             app_for_task.clone(),
@@ -169,11 +169,11 @@ pub async fn start_conversation_task(
 /// 会议室「立即编码」第一步（AI 起草）：把一次会议室讨论 + 项目上下文，用一次轻量 LLM
 /// pass 梳理成一份**可直接交给编码 AI 执行的工单草稿**（标题 + 功能点要点 + 范围/约束/验收）。
 /// 返回纯文本草稿，由前端填进确认弹窗供操作者编辑——草稿是辅助而非闸门，操作者确认才进入编码。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn draft_coding_brief(
     conversation_id: String,
     window_size: Option<i64>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<String, String> {
     let conversation = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -416,11 +416,11 @@ fn parse_coding_brief(text: &str) -> CodingBrief {
 
 /// 会议室「立即编码」详细版：返回结构化代码草稿，含标题、功能点、文件范围、风险等级等。
 /// 前端用这些数据展示预览信息，让操作者清晰了解背景。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn draft_coding_brief_detailed(
     conversation_id: String,
     window_size: Option<i64>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<CodingBrief, String> {
     let conversation = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -453,12 +453,12 @@ pub async fn draft_coding_brief_detailed(
 /// 会议室「立即编码」流式版：边生成边把 AI 的思考增量通过 `CodingBriefChunk` 事件推给前端，
 /// 消除「干等」的等待感；生成结束后解析为结构化 `CodingBrief` 返回。前端订阅事件实时滚动日志，
 /// promise resolve 时拿到结构化结果填表。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn draft_coding_brief_stream(
     conversation_id: String,
     window_size: Option<i64>,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<CodingBrief, String> {
     let conversation = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
         .bind(&conversation_id)
@@ -478,7 +478,7 @@ pub async fn draft_coding_brief_stream(
     let agent = load_brief_agent(&state.db).await?;
     let prompt = build_brief_prompt(&context);
 
-    // 每段增量转成 CodingBriefChunk 事件发射。闭包只捕获 AppHandle + conversation_id，
+    // 每段增量转成 CodingBriefChunk 事件发射。闭包只捕获 SharedSink + conversation_id，
     // 业务逻辑（llm.rs）仍对 Tauri 无感知——事件出口唯一走 event::emit。
     let app_for_chunk = app.clone();
     let conv_for_chunk = conversation_id.clone();
@@ -524,11 +524,11 @@ pub struct StartConversationCoding {
 /// 入队编码执行**，跳过需求审核（review_1）队列——操作者在会议室点「立即编码」即视为需求侧的
 /// 人工决策；代码审核（review_2）仍是合并前的唯一闸门，架构「双审核 / 合并唯一入口」不被破坏。
 /// 会话快照 + 项目上下文作为 `work_context` 随 CR 落库，注入编码工单的「需求来源」段。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn start_conversation_coding(
     payload: StartConversationCoding,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<crate::models::change_request::ChangeRequest, String> {
     let db = &state.db;
     let conversation = sqlx::query_as::<_, Conversation>("SELECT * FROM conversations WHERE id=?")
@@ -699,7 +699,7 @@ pub async fn start_conversation_coding(
 
 /// Recover conversation (会议室) AI tasks orphaned by a previous process exit.
 ///
-/// A task is created `running` and driven by an in-memory `tauri::async_runtime::spawn`
+/// A task is created `running` and driven by an in-memory `tokio::spawn`
 /// task that dies with the process. Unlike pipeline jobs, these are **not** auto-resumed:
 /// re-running would re-post AI messages, re-spend LLM tokens, and re-write workspace files
 /// — all user-visible side effects. So we close them out as `failed`（注明重启中断）and let
@@ -739,10 +739,10 @@ pub async fn fail_orphaned_conversation_tasks(db: &crate::db::Db) -> usize {
     affected
 }
 
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn list_conversation_tasks(
     conversation_id: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> Result<Vec<ConversationTask>, String> {
     sqlx::query_as::<_, ConversationTask>(
         "SELECT * FROM conversation_tasks WHERE conversation_id=? ORDER BY created_at DESC LIMIT 50",
@@ -764,11 +764,11 @@ pub struct CompressContextPayload {
 /// 手动触发的「总结内容 / 形成结论」快捷指令：在生成摘要/结论的同时，把当前窗口内的
 /// 历史消息全部移出后续上下文（excluded_from_context=1），让摘要本身成为新的上下文基线，
 /// 起到压缩上下文的作用。命令体保持薄包装，逻辑下沉到 `compress_context_now`。
-#[tauri::command]
+#[autoforge_macros::command]
 pub async fn compress_conversation_context(
     payload: CompressContextPayload,
-    app: AppHandle,
-    state: State<'_, AppState>,
+    app: SharedSink,
+    state: &AppState,
 ) -> Result<(), String> {
     let trace_tags = crate::core::trace::TraceTags {
         conversation_id: Some(payload.conversation_id.clone()),
@@ -783,7 +783,7 @@ pub async fn compress_conversation_context(
 
 async fn compress_context_now(
     db: &crate::db::Db,
-    app: &AppHandle,
+    app: &SharedSink,
     conversation_id: &str,
     mode: &str,
 ) -> Result<(), String> {
@@ -894,7 +894,7 @@ async fn compress_context_now(
 
 async fn execute_conversation_task(
     db: crate::db::Db,
-    app: AppHandle,
+    app: SharedSink,
     conversation: Conversation,
     payload: StartConversationTask,
     task_id: String,
@@ -1435,7 +1435,7 @@ fn fallback_plan(
 /// borrowed data.
 struct ChatTaskCtx<'a> {
     db: &'a crate::db::Db,
-    app: &'a AppHandle,
+    app: &'a SharedSink,
     conversation_id: &'a str,
     /// Frozen transcript of the conversation fed into each agent prompt.
     snapshot: &'a str,
@@ -1667,7 +1667,7 @@ async fn run_agent_for_step(
     // 非多模态 LLM 会在 llm 层静默忽略这些图片（快照里仍保留「[图片: …]」文字描述）。
     let images = collect_context_images(ctx.db, ctx.conversation_id, 40, 6).await;
     // 实时活动流：把 Agent 的工具动作与回复正文逐字增量转成 `AgentThinking` 事件推给前端，
-    // 消除会议室「干等」的等待感。闭包只捕获 AppHandle + 标识串，业务层（llm.rs）对 Tauri 无感知。
+    // 消除会议室「干等」的等待感。闭包只捕获 SharedSink + 标识串，业务层（llm.rs）对 Tauri 无感知。
     // seq 在本次执行内递增，前端据此按序拼接；run_id 区分并行步骤里同时发言的多个 Agent。
     let think_app = ctx.app;
     let think_conv = ctx.conversation_id.to_string();
@@ -2162,7 +2162,7 @@ async fn run_system_agent_text(
 
 async fn maybe_compress_context(
     db: &crate::db::Db,
-    app: &AppHandle,
+    app: &SharedSink,
     conversation_id: &str,
     window_size: i64,
     project_id: Option<&str>,
@@ -2405,7 +2405,7 @@ async fn insert_agent_markdown_message(
 
 async fn insert_agent_artifact_message(
     db: &crate::db::Db,
-    app: &AppHandle,
+    app: &SharedSink,
     conversation_id: &str,
     agent_id: &str,
     artifact: ArtifactPayload,
@@ -3102,7 +3102,7 @@ fn extract_issue_draft_artifact(text: &str) -> (String, Option<serde_json::Value
     (text.to_string(), None)
 }
 
-fn emit_task_update(app: &AppHandle, conversation_id: &str, task_id: &str, status: &str) {
+fn emit_task_update(app: &SharedSink, conversation_id: &str, task_id: &str, status: &str) {
     event::emit(
         app,
         event::AppEvent::ConversationTaskUpdated {
