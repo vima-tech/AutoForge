@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import Markdown from './Markdown';
+import Callout from './Callout';
+import Select from './Select';
 import { RealtimeAsr } from '../lib/realtimeAsr';
 import { registerVoiceSurface } from '../lib/voiceInput';
 import {
@@ -357,20 +359,16 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
         {hasDraft && draft && onOpenDelivery && (
           <button className="btn btn-sm" onClick={() => onOpenDelivery(project.id, { stage: 'design', draftId: draft.id })}
             title="带本稿 PRD 去交付页生成原型设计提示词">
-            <Icon name="palette" size={14} />去原型设计 ↗
+            <Icon name="palette" size={14} />去原型设计<Icon name="external" size={12} />
           </button>
         )}
       </div>
 
       {applyMsg && (
-        <div className="chip green" style={{ display: 'block', margin: '10px 18px 0', padding: '8px 12px', lineHeight: 'var(--leading-normal)' }}>
-          ✓ {applyMsg}
-        </div>
+        <Callout tone="success" style={{ margin: '10px 18px 0' }}>{applyMsg}</Callout>
       )}
       {err && (
-        <div style={{ margin: '10px 18px 0', padding: '8px 12px', borderRadius: 9, background: 'var(--red-tint, rgba(220,80,70,.12))', color: 'var(--red)', fontSize: 'var(--text-label)' }}>
-          {err}
-        </div>
+        <Callout tone="error" style={{ margin: '10px 18px 0' }}>{err}</Callout>
       )}
 
       {loading ? (
@@ -439,9 +437,9 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
               </div>
             </div>
             {noRepo && (
-              <div className="chip amber" style={{ display: 'block', padding: '8px 12px', lineHeight: 'var(--leading-normal)' }}>
+              <Callout tone="warn">
                 该项目未配置本地仓库路径，可生成蓝图，但「写入工作区/引用文件」会受限。
-              </div>
+              </Callout>
             )}
 
             {/* 统一 composer 盒：输入 + 引用/附件/语音 工具条 */}
@@ -485,8 +483,11 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
                     <div className="mention-pop" style={{ left: 0, right: 'auto', bottom: 'calc(100% + 6px)', top: 'auto', width: 320, maxHeight: 360, overflowY: 'auto', marginBottom: 0, zIndex: 80 }}>
                       <div className="mention-pop-label" style={{ display: 'block', padding: '6px 10px' }}>引用项目文件（注入起草上下文）</div>
                       <div style={{ padding: '4px 8px' }}>
-                        <input value={fileFilter} onChange={e => setFileFilter(e.target.value)} placeholder="🔍 过滤文件…" autoFocus
-                          style={{ width: '100%', fontSize: 'var(--text-label)' }} />
+                        <div className="search" style={{ padding: '5px 8px', borderRadius: 8 }}>
+                          <Icon name="search" size={13} />
+                          <input value={fileFilter} onChange={e => setFileFilter(e.target.value)} placeholder="过滤文件…" autoFocus
+                            style={{ fontSize: 'var(--text-label)' }} />
+                        </div>
                       </div>
                       {projectFiles.filter(f => !fileFilter || f.rel_path.toLowerCase().includes(fileFilter.toLowerCase())).slice(0, 200).map(f => {
                         const on = refFiles.includes(f.rel_path);
@@ -604,8 +605,8 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
             <div style={{ borderTop: '1px solid var(--border)', padding: '12px', flexShrink: 0, background: 'var(--bg-1)' }}>
               {/* P2 追问卡：起草 Agent 挂起等答复（amber 语义色，非装饰）*/}
               {awaiting && (
-                <div style={{ marginBottom: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--amber-tint)', border: '1px solid var(--amber-soft)' }}>
-                  <div style={{ marginBottom: 6, color: 'var(--amber)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', textTransform: 'uppercase', letterSpacing: '.1em' }}>
+                <div style={{ marginBottom: 10, padding: '10px 12px', borderRadius: 12, background: 'var(--amber-tint)', border: '1px solid var(--amber-border)' }}>
+                  <div style={{ marginBottom: 6, color: 'var(--amber-text)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', textTransform: 'uppercase', letterSpacing: '.1em' }}>
                     起草 Agent 追问 · 待答复
                   </div>
                   <div style={{ fontSize: 'var(--text-label)', color: 'var(--text)', lineHeight: 'var(--leading-relaxed)', whiteSpace: 'pre-wrap' }}>{pendingQuestion}</div>
@@ -630,7 +631,7 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
                     fontFamily: 'var(--font-sans)', fontSize: 'var(--text-label)', lineHeight: 'var(--leading-normal)', color: 'var(--text)',
                   }}
                 />
-                <button className="btn btn-primary" style={{ width: 36, height: 36, padding: 0, borderRadius: 9, flexShrink: 0, justifyContent: 'center' }}
+                <button className="btn btn-accent" style={{ width: 36, height: 36, padding: 0, borderRadius: 9, flexShrink: 0, justifyContent: 'center' }}
                   onClick={awaiting ? doAnswer : doRefine} disabled={busy || coding || !chatInput.trim()} title={awaiting ? '提交答复（⌘/Ctrl+Enter）' : '发送修正指令（⌘/Ctrl+Enter）'}>
                   <Icon name="send" size={16} />
                 </button>
@@ -703,8 +704,10 @@ function PrdView({ prd, editing, prdDraft, flashed, disabled, onEdit, onChange, 
         )}
       </div>
       {editing ? (
-        <textarea value={prdDraft} onChange={e => onChange(e.target.value)} autoFocus
-          style={{ width: '100%', minHeight: 'calc(100vh - 280px)', resize: 'vertical', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-label)', lineHeight: 'var(--leading-relaxed)' }} />
+        <div className="field">
+          <textarea value={prdDraft} onChange={e => onChange(e.target.value)} autoFocus rows={18}
+            className="mono" style={{ minHeight: 360, resize: 'vertical' }} />
+        </div>
       ) : prd.trim() ? (
         <div className="bubble doc" style={{
           maxWidth: 'var(--measure, 780px)', padding: '4px 2px', background: 'transparent', border: 'none',
@@ -823,45 +826,35 @@ function TasksView({ tasks, changed, disabled, writeTasklistDoc, onUpdate, onDel
       {!disabled && (
         <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'flex-start', marginTop: 2 }} onClick={onAdd}><Icon name="plus" size={13} />新增任务</button>
       )}
-      <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 'var(--text-label)', color: 'var(--text-2)', cursor: 'pointer' }}>
-        <input type="checkbox" checked={writeTasklistDoc} disabled={disabled} onChange={e => onToggleDoc(e.target.checked)} style={{ accentColor: 'var(--ember)' }} />
-        写入工作区时同时把任务清单写入 .autoforge/docs/TASKLIST.md
-      </label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, fontSize: 'var(--text-label)', color: 'var(--text-2)' }}>
+        <button
+          type="button"
+          className={'switch' + (writeTasklistDoc ? ' on' : '')}
+          disabled={disabled}
+          onClick={() => onToggleDoc(!writeTasklistDoc)}
+          aria-pressed={writeTasklistDoc}
+        ><i /></button>
+        <span>写入工作区时同时把任务清单写入 .autoforge/docs/TASKLIST.md</span>
+      </div>
     </div>
   );
 }
 
-// ── 小型自定义下拉（替代原生 select，复用 mention-pop 模式）──
+// ── 小型自定义下拉（统一走标准 <Select className="sm" />，支持视口自动翻转与键盘操作）──
 function MiniSelect({ value, options, disabled, onChange }: {
   value: string; options: string[]; disabled?: boolean; onChange: (v: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('mousedown', h);
-    return () => document.removeEventListener('mousedown', h);
-  }, []);
+  if (disabled) {
+    return <span className="chip" style={{ fontSize: 'var(--text-micro)' }}>{value}</span>;
+  }
   return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button className="chip" style={{
-        cursor: disabled ? 'default' : 'pointer', fontSize: 'var(--text-micro)',
-        display: 'inline-flex', alignItems: 'center', gap: 3, opacity: disabled ? .7 : 1,
-        // 显式重置原生按钮外观 + 给出表面色：裸 .chip 在 <button> 上会漏出浏览器默认
-        // 浅灰底，导致 var(--text-2) 文字看不清；这里强制 bg-3 深色表面 + 高对比文字。
-        appearance: 'none', WebkitAppearance: 'none',
-        background: 'var(--bg-3)', color: 'var(--text)', borderColor: 'var(--border-strong)',
-      }}
-        disabled={disabled} onClick={() => setOpen(o => !o)}>
-        {value}{!disabled && <Icon name="chevDown" size={10} style={{ color: 'var(--text-3)' }} />}
-      </button>
-      {open && (
-        <div className="mention-pop" style={{ left: 0, right: 'auto', top: 'calc(100% + 4px)', bottom: 'auto', minWidth: 130, marginBottom: 0, zIndex: 60 }}>
-          {options.map(o => (
-            <div key={o} className={'mention-row' + (o === value ? ' mention-active' : '')} onClick={() => { onChange(o); setOpen(false); }}>{o}</div>
-          ))}
-        </div>
-      )}
+    <div style={{ minWidth: 104 }}>
+      <Select
+        className="sm"
+        value={value}
+        onChange={onChange}
+        options={options.map(o => ({ value: o, label: o }))}
+      />
     </div>
   );
 }

@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback, useRef, useMemo, useSyncExtern
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
 import Toast, { type ToastData } from '../components/Toast';
+import Modal from '../components/Modal';
+import Callout from '../components/Callout';
 import IntakePanel from '../components/IntakePanel';
 import AttachmentBar from '../components/AttachmentBar';
 import ChangeSummaryCard from '../components/ChangeSummaryCard';
@@ -311,13 +313,10 @@ function LiveLogModal({ title, sig, phase, onClose }: {
       setRaw(prev => { const n = prev + ev.chunk; return n.length > 400000 ? n.slice(-300000) : n; });
     }).then(fn => { if (cancelled) fn(); else unlisten = fn; });
     startPreviewLogTail(sig).catch(() => {});
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
-    window.addEventListener('keydown', onKey);
     return () => {
       cancelled = true;
       unlisten?.();
       stopPreviewLogTail(sig).catch(() => {});
-      window.removeEventListener('keydown', onKey);
     };
   }, [sig]);
 
@@ -337,25 +336,30 @@ function LiveLogModal({ title, sig, phase, onClose }: {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 240 }}>
-      <div style={{ width: 820, maxWidth: 'calc(100vw - 32px)', height: 'min(78vh, 640px)', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 16, boxShadow: 'var(--shadow-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 8 }}>
+    <Modal
+      title={
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
           <span className={'dot ' + (meta?.dot ?? 'green')} style={{ flexShrink: 0 }} />
-          <span className="eyebrow" style={{ fontSize: 'var(--text-section)' }}><span className="cn">{title}</span></span>
-          <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', color: livePhase === 'stopped' ? 'var(--red)' : 'var(--text-faint)' }}>
-            {raw ? `${lines.length} 行 · ` : ''}{meta ? meta.label : '实时跟随'}
-          </span>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" size={18} /></button>
-        </div>
-        <div ref={bodyRef} onScroll={onScroll} className="log-body scroll">
-          {lines.length <= 1 && !raw
-            ? <div className="log-empty">（暂无日志输出 —— 进程可能尚未启动，或启动命令本身未产生输出）</div>
-            : lines.map((l, i) => (
-                <LogLine key={i} n={i + 1} text={l.text} tone={l.tone} />
-              ))}
-        </div>
+          <span>{title}</span>
+        </span>
+      }
+      width={820}
+      noBodyPadding
+      onClose={onClose}
+      headerExtra={
+        <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', color: livePhase === 'stopped' ? 'var(--red-text)' : 'var(--text-faint)' }}>
+          {raw ? `${lines.length} 行 · ` : ''}{meta ? meta.label : '实时跟随'}
+        </span>
+      }
+    >
+      <div ref={bodyRef} onScroll={onScroll} className="log-body scroll" style={{ height: 'min(70vh, 580px)' }}>
+        {lines.length <= 1 && !raw
+          ? <div className="log-empty">（暂无日志输出 —— 进程可能尚未启动，或启动命令本身未产生输出）</div>
+          : lines.map((l, i) => (
+              <LogLine key={i} n={i + 1} text={l.text} tone={l.tone} />
+            ))}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -717,7 +721,7 @@ function AuditList({ projects, activeProject, setActiveProject, projectReviewCou
         <div style={{ position: 'relative' }}>
           {activeProject ? (
             <div className="proj-select" onClick={() => setOpen(o => !o)} style={{ cursor: 'pointer' }}>
-              <div className="proj-logo" style={{ background: '#e8772e' }}>{activeProject.name[0]}</div>
+              <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)' }}>{activeProject.name[0]}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="proj-name">{activeProject.name}</div>
                 <div className="proj-meta">{activeProject.description}</div>
@@ -733,7 +737,7 @@ function AuditList({ projects, activeProject, setActiveProject, projectReviewCou
           <div className="mention-pop audit-project-pop" style={{ left: 0, right: 0, top: 'calc(100% + 6px)', bottom: 'auto', width: '100%', marginBottom: 0 }}>
             {projects.map(p => (
               <div key={p.id} className="mention-row" onClick={() => { setActiveProject(p); setOpen(false); }}>
-                <div className="proj-logo" style={{ background: '#e8772e', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{p.name[0]}</div>
+                <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{p.name[0]}</div>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="nm" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
                     {p.name}
@@ -774,7 +778,7 @@ function AuditList({ projects, activeProject, setActiveProject, projectReviewCou
               <>
                 <button type="button" onClick={() => setSourceMenuOpen(o => !o)}
                   title={activeCount ? `过滤：已选 ${activeCount} 项` : '按状态 / 来源过滤'}
-                  style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', background: activeCount ? 'var(--ember-tint)' : 'transparent', border: 'none', borderRadius: 6, cursor: 'pointer', color: activeCount ? 'var(--ember-soft)' : 'var(--text-3)' }}>
+                  style={{ position: 'absolute', right: 4, top: '50%', transform: 'translateY(-50%)', width: 26, height: 26, display: 'flex', alignItems: 'center', justifyContent: 'center', background: activeCount ? 'var(--ember-tint)' : 'transparent', border: 'none', borderRadius: 6, cursor: 'pointer', color: activeCount ? 'var(--ember-text)' : 'var(--text-3)' }}>
                   <Icon name="funnel" size={14} />
                   {activeCount > 0 && <span style={{ position: 'absolute', top: 2, right: 2, width: 6, height: 6, borderRadius: 99, background: 'var(--ember)' }} />}
                 </button>
@@ -785,7 +789,7 @@ function AuditList({ projects, activeProject, setActiveProject, projectReviewCou
                         <div className="mention-pop-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span>按状态过滤</span>
                           {statusFilter.size > 0 && (
-                            <span onClick={() => setStatusFilter(new Set())} style={{ cursor: 'pointer', color: 'var(--ember-soft)', textTransform: 'none', letterSpacing: 0 }}>清除</span>
+                            <span onClick={() => setStatusFilter(new Set())} style={{ cursor: 'pointer', color: 'var(--ember-text)', textTransform: 'none', letterSpacing: 0 }}>清除</span>
                           )}
                         </div>
                         {availableStatuses.map(st => {
@@ -807,7 +811,7 @@ function AuditList({ projects, activeProject, setActiveProject, projectReviewCou
                         <div className="mention-pop-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                           <span>按来源过滤</span>
                           {sourceFilter.size > 0 && (
-                            <span onClick={() => setSourceFilter(new Set())} style={{ cursor: 'pointer', color: 'var(--ember-soft)', textTransform: 'none', letterSpacing: 0 }}>清除</span>
+                            <span onClick={() => setSourceFilter(new Set())} style={{ cursor: 'pointer', color: 'var(--ember-text)', textTransform: 'none', letterSpacing: 0 }}>清除</span>
                           )}
                         </div>
                         {availableSources.map(src => {
@@ -1105,96 +1109,15 @@ function MergeConfirm({ members, busy, onConfirm, onCancel }: {
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [idsKey]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onCancel(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [busy, onCancel]);
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 230 }}>
-      <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '20px 22px', width: 480, maxWidth: '90vw', maxHeight: '82vh', overflow: 'auto', boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-          <Icon name="merge" size={16} style={{ color: 'var(--ember)' }} />
-          <h3 style={{ margin: 0, fontSize: 'var(--text-section)', fontFamily: 'var(--font-display)' }}>合并 {members.length} 个需求为一次变更</h3>
-          <span style={{ flex: 1 }} />
-          <button className="icon-btn" onClick={onCancel} disabled={busy} title="关闭（Esc）"><Icon name="x" size={16} /></button>
-        </div>
-
-        {/* 相关度信号（previewBatchBind 驱动；四态区分「真无关」与「数据不足」，设计评审 D4）。 */}
-        {loadingPreview || !preview ? (
-          <div style={{ marginBottom: 12, fontSize: 'var(--text-caption)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="brain" size={13} className="spin" />评估相关度…
-          </div>
-        ) : (() => {
-          const SIG: Record<string, { chip: string; icon: string; label: string }> = {
-            strong: { chip: 'green', icon: 'check', label: '强相关 · 共享实质文件' },
-            weak: { chip: 'amber', icon: 'alert', label: '弱相关 · 文件重叠较少' },
-            unrelated: { chip: 'red', icon: 'alert', label: '未见共享文件 · 请确认相关性' },
-            insufficient: { chip: 'amber', icon: 'alert', label: '含未分析需求 · 暂无法判定' },
-          };
-          const s = SIG[preview.signal] ?? SIG.weak;
-          return (
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: preview.shared_files.length || preview.missing_analysis.length || preview.conflict_hint || preview.over_cap ? 8 : 0 }}>
-                <span className={'chip ' + s.chip}><Icon name={s.icon} size={12} />{s.label}</span>
-                {preview.est_risk === 'high' && (
-                  <span className="chip amber" title="批次含高风险需求，编码将走强模型"><Icon name="zap" size={12} />将走强模型</span>
-                )}
-                <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>预计改动 {preview.total_files} 个文件</span>
-              </div>
-              {preview.shared_files.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
-                  {preview.shared_files.slice(0, 8).map(f => (
-                    <span key={f} className="chip ember" style={{ fontSize: 'var(--text-micro)', padding: '2px 8px' }}>{f}</span>
-                  ))}
-                </div>
-              )}
-              {preview.missing_analysis.length > 0 && (
-                <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', lineHeight: 'var(--leading-relaxed)', marginBottom: 6 }}>
-                  尚无分析结果：{preview.missing_analysis.join('、')}
-                </div>
-              )}
-              {preview.conflict_hint && (
-                <div style={{ padding: '8px 10px', borderRadius: 9, background: 'var(--amber-tint, rgba(220,160,40,.14))', border: '1px solid var(--border)', fontSize: 'var(--text-caption)', color: 'var(--amber)', display: 'flex', gap: 6, alignItems: 'flex-start', marginBottom: preview.over_cap ? 6 : 0 }}>
-                  <Icon name="alert" size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>{preview.conflict_hint}</span>
-                </div>
-              )}
-              {preview.over_cap && (
-                <div style={{ padding: '8px 10px', borderRadius: 9, background: 'var(--red-tint, rgba(220,70,70,.14))', border: '1px solid var(--border)', fontSize: 'var(--text-caption)', color: 'var(--red)', display: 'flex', gap: 6, alignItems: 'flex-start' }}>
-                  <Icon name="alert" size={13} style={{ flexShrink: 0, marginTop: 1 }} />
-                  <span>工单组最多 {preview.max_group} 条需求，当前 {members.length} 条，请减少选择。</span>
-                </div>
-              )}
-            </div>
-          );
-        })()}
-
-        {/* 成员需求 + 选主需求（主需求驱动 CR 标题与召回） */}
-        <div className="field-label" style={{ marginBottom: 6 }}>选择主需求（驱动变更标题）</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 18 }}>
-          {members.map(m => (
-            <div key={m.id} onClick={() => setPrimary(m.id)}
-              className="mention-row"
-              style={{ cursor: 'pointer', border: '1px solid ' + (primary === m.id ? 'var(--ember)' : 'var(--border)'), borderRadius: 9, background: primary === m.id ? 'var(--ember-tint)' : 'transparent' }}>
-              <span style={{ width: 14, height: 14, borderRadius: 99, flexShrink: 0, border: '2px solid ' + (primary === m.id ? 'var(--ember)' : 'var(--border-strong)'), background: primary === m.id ? 'var(--ember)' : 'transparent' }} />
-              <div style={{ minWidth: 0, flex: 1 }}>
-                <div className="nm" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={m.title}>{m.title}</div>
-                <div style={{ fontSize: 'var(--text-micro)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)' }}>{m.id.slice(0, 8)}{primary === m.id ? ' · 主需求' : ''}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* 真无关 / 数据不足 → 必须显式二次确认才放行（force_unrelated；前端门，后端亦兜底）。 */}
-        {preview?.requires_confirm && !preview.over_cap && (
-          <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 14, cursor: 'pointer', fontSize: 'var(--text-caption)', color: 'var(--text-2)', lineHeight: 'var(--leading-relaxed)' }}>
-            <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} style={{ marginTop: 2, flexShrink: 0 }} />
-            <span>我已确认这些需求确属相关改动，仍要绑定为一个工单组（一并实现、一并审核、一并合并）。</span>
-          </label>
-        )}
-
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+    <Modal
+      title={`合并 ${members.length} 个需求为一次变更`}
+      icon="merge"
+      width={480}
+      busy={busy}
+      onClose={onCancel}
+      footer={
+        <>
           <button className="btn" onClick={onCancel} disabled={busy}>取消</button>
           <button className="btn btn-primary"
             onClick={() => onConfirm(primary, preview?.requires_confirm ? true : undefined)}
@@ -1202,9 +1125,88 @@ function MergeConfirm({ members, busy, onConfirm, onCancel }: {
             <Icon name={busy ? 'brain' : 'merge'} size={15} className={busy ? 'spin' : undefined} />
             {busy ? '合并中…' : '合并并进入编码'}
           </button>
+        </>
+      }
+    >
+      {loadingPreview || !preview ? (
+        <div style={{ marginBottom: 12, fontSize: 'var(--text-caption)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)', display: 'flex', alignItems: 'center', gap: 6 }}>
+          <Icon name="brain" size={13} className="spin" />评估相关度…
         </div>
+      ) : (() => {
+        const SIG: Record<string, { chip: string; icon: string; label: string }> = {
+          strong: { chip: 'green', icon: 'check', label: '强相关 · 共享实质文件' },
+          weak: { chip: 'amber', icon: 'alert', label: '弱相关 · 文件重叠较少' },
+          unrelated: { chip: 'red', icon: 'alert', label: '未见共享文件 · 请确认相关性' },
+          insufficient: { chip: 'amber', icon: 'alert', label: '含未分析需求 · 暂无法判定' },
+        };
+        const s = SIG[preview.signal] ?? SIG.weak;
+        return (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: preview.shared_files.length || preview.missing_analysis.length || preview.conflict_hint || preview.over_cap ? 8 : 0 }}>
+              <span className={'chip ' + s.chip}><Icon name={s.icon} size={12} />{s.label}</span>
+              {preview.est_risk === 'high' && (
+                <span className="chip amber" title="批次含高风险需求，编码将走强模型"><Icon name="zap" size={12} />将走强模型</span>
+              )}
+              <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>预计改动 {preview.total_files} 个文件</span>
+            </div>
+            {preview.shared_files.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 6 }}>
+                {preview.shared_files.slice(0, 8).map(f => (
+                  <span key={f} className="chip ember" style={{ fontSize: 'var(--text-micro)', padding: '2px 8px' }}>{f}</span>
+                ))}
+              </div>
+            )}
+            {preview.missing_analysis.length > 0 && (
+              <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', lineHeight: 'var(--leading-relaxed)', marginBottom: 6 }}>
+                尚无分析结果：{preview.missing_analysis.join('、')}
+              </div>
+            )}
+            {preview.conflict_hint && (
+              <Callout tone="warn" style={{ marginBottom: preview.over_cap ? 6 : 0, fontSize: 'var(--text-caption)' }}>
+                {preview.conflict_hint}
+              </Callout>
+            )}
+            {preview.over_cap && (
+              <Callout tone="error" style={{ fontSize: 'var(--text-caption)' }}>
+                工单组最多 {preview.max_group} 条需求，当前 {members.length} 条，请减少选择。
+              </Callout>
+            )}
+          </div>
+        );
+      })()}
+
+      <div className="sec-kicker" style={{ marginBottom: 6 }}>选择主需求（驱动变更标题）</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginBottom: 14 }}>
+        {members.map(m => (
+          <div key={m.id} onClick={() => setPrimary(m.id)}
+            className="mention-row"
+            style={{ cursor: 'pointer', border: '1px solid ' + (primary === m.id ? 'var(--ember)' : 'var(--border)'), borderRadius: 9, background: primary === m.id ? 'var(--ember-tint)' : 'transparent' }}>
+            <span style={{ width: 14, height: 14, borderRadius: 99, flexShrink: 0, border: '2px solid ' + (primary === m.id ? 'var(--ember)' : 'var(--border-strong)'), background: primary === m.id ? 'var(--ember)' : 'transparent' }} />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div className="nm" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={m.title}>{m.title}</div>
+              <div style={{ fontSize: 'var(--text-micro)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)' }}>{m.id.slice(0, 8)}{primary === m.id ? ' · 主需求' : ''}</div>
+            </div>
+          </div>
+        ))}
       </div>
-    </div>
+
+      {preview?.requires_confirm && !preview.over_cap && (
+        <div
+          onClick={() => setConfirmed(c => !c)}
+          style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', fontSize: 'var(--text-caption)', color: 'var(--text-2)', lineHeight: 'var(--leading-relaxed)' }}
+        >
+          <button
+            type="button"
+            role="switch"
+            aria-checked={confirmed}
+            className={'switch' + (confirmed ? ' on' : '')}
+            style={{ marginTop: 2 }}
+            onClick={e => { e.stopPropagation(); setConfirmed(c => !c); }}
+          />
+          <span>我已确认这些需求确属相关改动，仍要绑定为一个工单组（一并实现、一并审核、一并合并）。</span>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -1383,7 +1385,7 @@ function ConflictResolver({ crId, onAiResolve, onRefresh, showError, busy, resol
             const done = ff.binary || ff.segments.every((s, si) => s.kind !== 'conflict' || choices[segKey(i, si)]);
             return (
               <button key={i} className="btn btn-sm" onClick={() => setActiveFile(i)}
-                style={i === activeFile ? { borderColor: 'var(--ember)', color: 'var(--ember-soft)' } : undefined}>
+                style={i === activeFile ? { borderColor: 'var(--ember)', color: 'var(--ember-text)' } : undefined}>
                 {done && <Icon name="check" size={12} />}{ff.path.split('/').pop()}
               </button>
             );
@@ -1404,7 +1406,7 @@ function ConflictResolver({ crId, onAiResolve, onRefresh, showError, busy, resol
           })}
         </div>
       )}
-      <div ref={scrollRef} style={{ background: 'var(--code-bg)', borderRadius: 8, padding: '10px 12px', maxHeight: 460, overflow: 'auto' }}>
+      <div ref={scrollRef} style={{ background: 'var(--code-bg)', borderRadius: 8, padding: '10px 12px', overflowX: 'auto' }}>
         {f.binary ? (
           <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)' }}>二进制文件冲突，无法逐 hunk 解决，请用「外部编辑器打开」处理。</div>
         ) : f.segments.map((s, si) => {
@@ -1418,7 +1420,7 @@ function ConflictResolver({ crId, onAiResolve, onRefresh, showError, busy, resol
             <div key={si} ref={el => { hunkRefs.current[si] = el; }}
               style={{ border: '1px solid ' + (c ? 'var(--border)' : 'var(--border-strong)'), borderLeft: '3px solid ' + (c ? 'var(--green)' : 'var(--amber)'), borderRadius: 8, margin: '8px 0', overflow: 'hidden' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 8px', background: 'var(--bg-2)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)' }}>
-                <span style={{ color: c ? 'var(--green)' : 'var(--amber)', fontWeight: 700 }}>冲突 #{k}</span>
+                <span style={{ color: c ? 'var(--green-text)' : 'var(--amber-text)', fontWeight: 700 }}>冲突 #{k}</span>
                 {c && <span className="chip green" style={{ fontSize: 'var(--text-micro)' }}>{HUNK_LABELS[c.mode]}</span>}
                 <span style={{ flex: 1 }} />
                 {collapsed && (
@@ -1429,11 +1431,11 @@ function ConflictResolver({ crId, onAiResolve, onRefresh, showError, busy, resol
               {!collapsed && (
                 <>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, background: 'var(--border)' }}>
-                    <div style={{ background: 'var(--bg-2)', padding: '6px 8px', opacity: c?.mode === 'ours' ? 0.45 : 1 }}>
+                    <div style={{ minWidth: 0, overflowX: 'auto', background: 'var(--bg-2)', padding: '6px 8px', opacity: c?.mode === 'ours' ? 0.45 : 1 }}>
                       <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 4 }}>dev（传入）</div>
                       <pre style={preCode}>{s.theirs || '（空）'}</pre>
                     </div>
-                    <div style={{ background: 'var(--bg-2)', padding: '6px 8px', opacity: c?.mode === 'theirs' ? 0.45 : 1 }}>
+                    <div style={{ minWidth: 0, overflowX: 'auto', background: 'var(--bg-2)', padding: '6px 8px', opacity: c?.mode === 'theirs' ? 0.45 : 1 }}>
                       <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', color: 'var(--text-3)', textTransform: 'uppercase', letterSpacing: '.1em', marginBottom: 4 }}>本分支（你的）</div>
                       <pre style={preCode}>{s.ours || '（空）'}</pre>
                     </div>
@@ -1447,8 +1449,10 @@ function ConflictResolver({ crId, onAiResolve, onRefresh, showError, busy, resol
                     ))}
                   </div>
                   {c?.mode === 'manual' && (
-                    <textarea value={c.manual ?? ''} onChange={e => setChoice(activeFile, si, { mode: 'manual', manual: e.target.value })}
-                      style={{ width: '100%', minHeight: 80, boxSizing: 'border-box', background: 'var(--bg-3)', border: 'none', borderTop: '1px solid var(--border)', color: 'var(--text)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', padding: '6px 8px', resize: 'vertical' }} />
+                    <div className="field" style={{ padding: '6px 8px', background: 'var(--bg-2)', borderTop: '1px solid var(--border)' }}>
+                      <textarea value={c.manual ?? ''} onChange={e => setChoice(activeFile, si, { mode: 'manual', manual: e.target.value })}
+                        style={{ width: '100%', minHeight: 80, boxSizing: 'border-box', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', resize: 'vertical' }} />
+                    </div>
                   )}
                 </>
               )}
@@ -1490,7 +1494,7 @@ const canReject = (s: string) => !REJECT_SKIP.includes(s);
 function LedgerCheck({ on }: { on: boolean }) {
   return (
     <span style={{ width: 16, height: 16, borderRadius: 5, border: '1px solid ' + (on ? 'var(--ember)' : 'var(--border-strong)'), background: on ? 'var(--ember)' : 'var(--bg-3)', display: 'grid', placeItems: 'center' }}>
-      {on && <Icon name="check" size={11} style={{ color: 'var(--bg)' }} />}
+      {on && <Icon name="check" size={11} style={{ color: 'var(--on-ember)' }} />}
     </span>
   );
 }
@@ -1500,7 +1504,7 @@ function GroupCheck({ state }: { state: 'all' | 'some' | 'none' }) {
   const lit = state !== 'none';
   return (
     <span style={{ width: 16, height: 16, borderRadius: 5, border: '1px solid ' + (lit ? 'var(--ember)' : 'var(--border-strong)'), background: state === 'all' ? 'var(--ember)' : 'var(--bg-3)', display: 'grid', placeItems: 'center' }}>
-      {state === 'all' && <Icon name="check" size={11} style={{ color: 'var(--bg)' }} />}
+      {state === 'all' && <Icon name="check" size={11} style={{ color: 'var(--on-ember)' }} />}
       {state === 'some' && <span style={{ width: 8, height: 2, borderRadius: 1, background: 'var(--ember)' }} />}
     </span>
   );
@@ -1528,7 +1532,7 @@ function GroupHead({ label, count, collapsed, onToggleCollapse, group, all }: {
       {all && (
         <button onClick={e => { e.stopPropagation(); all.onToggle(); }}
           title={all.selected ? '取消全选（所有可批量分组）' : '全选所有可批量分组'}
-          style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', borderRadius: 6, color: all.selected ? 'var(--ember-soft)' : 'var(--text-3)', fontSize: 'var(--text-caption)', fontFamily: 'var(--font-mono)', letterSpacing: 0, textTransform: 'none' }}>
+          style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', cursor: 'pointer', padding: '2px 4px', borderRadius: 6, color: all.selected ? 'var(--ember-text)' : 'var(--text-3)', fontSize: 'var(--text-caption)', fontFamily: 'var(--font-mono)', letterSpacing: 0, textTransform: 'none' }}>
           <Icon name="layers" size={12} /> {all.selected ? '取消全选' : '全选'}
         </button>
       )}
@@ -1752,7 +1756,7 @@ function LedgerView({ projectId, refreshKey, sel, onSelectIssue, onRefineTriage,
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
                   <span style={exportLabel}>类型</span>
-                  <span style={{ fontSize: 'var(--text-micro)', color: exportSel.size ? 'var(--ember-soft)' : 'var(--text-faint)', fontFamily: 'var(--font-mono)' }}>
+                  <span style={{ fontSize: 'var(--text-micro)', color: exportSel.size ? 'var(--ember-text)' : 'var(--text-faint)', fontFamily: 'var(--font-mono)' }}>
                     {exportSel.size === 0 ? '不选 = 全量' : `已选 ${exportSel.size} 类`}
                   </span>
                 </div>
@@ -2068,8 +2072,18 @@ function AnalysisSpecView({ spec }: { spec: IssueAnalysisSpec }) {
                 <>
                   <SpecH2 icon="shield" color="var(--blue)">约束</SpecH2>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                    {mustList.map((m, i) => <div key={'m' + i} style={liStyle}><span style={{ color: 'var(--green)' }}>✓</span> {m}</div>)}
-                    {mustNotList.map((m, i) => <div key={'n' + i} style={liStyle}><span style={{ color: 'var(--red)' }}>✕</span> {m}</div>)}
+                    {mustList.map((m, i) => (
+                      <div key={'m' + i} style={{ ...liStyle, display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                        <Icon name="check" size={13} style={{ color: 'var(--green-text)', flexShrink: 0, marginTop: 3 }} />
+                        <span>{m}</span>
+                      </div>
+                    ))}
+                    {mustNotList.map((m, i) => (
+                      <div key={'n' + i} style={{ ...liStyle, display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                        <Icon name="x" size={13} style={{ color: 'var(--red-text)', flexShrink: 0, marginTop: 3 }} />
+                        <span>{m}</span>
+                      </div>
+                    ))}
                   </div>
                 </>
               )}
@@ -2098,8 +2112,18 @@ function AnalysisSpecView({ spec }: { spec: IssueAnalysisSpec }) {
                         {instructions.map((s, i) => <li key={i} style={liStyle}>{s}</li>)}
                       </ol>
                     )}
-                    {doList.map((d, i) => <div key={'d' + i} style={liStyle}><span style={{ color: 'var(--green)' }}>✓</span> {d}</div>)}
-                    {dontList.map((d, i) => <div key={'x' + i} style={liStyle}><span style={{ color: 'var(--red)' }}>✕</span> {d}</div>)}
+                    {doList.map((d, i) => (
+                      <div key={'d' + i} style={{ ...liStyle, display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                        <Icon name="check" size={13} style={{ color: 'var(--green-text)', flexShrink: 0, marginTop: 3 }} />
+                        <span>{d}</span>
+                      </div>
+                    ))}
+                    {dontList.map((d, i) => (
+                      <div key={'x' + i} style={{ ...liStyle, display: 'flex', alignItems: 'flex-start', gap: 6 }}>
+                        <Icon name="x" size={13} style={{ color: 'var(--red-text)', flexShrink: 0, marginTop: 3 }} />
+                        <span>{d}</span>
+                      </div>
+                    ))}
                     {dod.length > 0 && (
                       <p style={{ ...liStyle, marginTop: 8 }}><b>完成判定：</b>{dod.join('；')}</p>
                     )}
@@ -2173,12 +2197,12 @@ function AcceptancePanel({ issue }: { issue: Issue }) {
         )}
       </h2>
       {editing ? (
-        <div>
+        <div className="field">
           <textarea value={text} onChange={e => setText(e.target.value)} rows={8}
-            style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-label)', background: 'var(--bg-3)', border: '1px solid var(--border-strong)', borderRadius: 8, padding: '10px 12px', color: 'var(--text)', resize: 'vertical', outline: 'none' }} />
-          {err && <div style={{ color: 'var(--red)', fontSize: 'var(--text-label)', marginTop: 6 }}>{err}</div>}
+            style={{ width: '100%', boxSizing: 'border-box', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-label)', resize: 'vertical' }} />
+          {err && <Callout tone="error" style={{ marginTop: 6 }}>{err}</Callout>}
           <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
-            <button className="btn btn-sm btn-primary" disabled={saving} onClick={save}><Icon name="check" size={12} />保存</button>
+            <button className="btn btn-sm btn-accent" disabled={saving} onClick={save}><Icon name="check" size={12} />保存</button>
             <button className="btn btn-sm btn-ghost" onClick={() => setEditing(false)}>取消</button>
           </div>
         </div>
@@ -2219,15 +2243,15 @@ function IssueReportBody({ issue, analysis, analysisLoading }: {
       <AcceptancePanel issue={issue} />
 
       {analysisFailed && (
-        <div className="chip red" style={{ display: 'block', padding: '12px 14px', margin: '12px 0', lineHeight: 'var(--leading-normal)' }}>
+        <Callout tone="error" style={{ margin: '12px 0' }}>
           <strong>自动分析失败</strong> · 可能是 LLM 超时、限流或未配置可用模型。已保留原始错误（见下方分析摘要），可点击右上角「重新分析」重试。
-        </div>
+        </Callout>
       )}
 
       {issue.status === 'pending_analysis' && (
-        <div className="chip blue" style={{ display: 'block', padding: '12px 14px', margin: '12px 0', lineHeight: 'var(--leading-normal)' }}>
+        <Callout tone="info" style={{ margin: '12px 0' }}>
           <strong>分析进行中</strong> · AI 正在分析该需求，完成后会自动进入「待需求审核」。{analysis ? '下方为上一轮分析结果，仅供参考。' : ''}
-        </div>
+        </Callout>
       )}
 
       {analysisLoading ? (
@@ -2325,7 +2349,7 @@ function IssueReviewView({ issue, analysis, analysisLoading, submitting, decided
 
   return (
     <>
-      <div className="audit-top">
+      <div className="audit-top audit-detail-head">
         <div className="audit-top-info">
           <div className="audit-top-titlerow">
             <span className="req-id" style={{ fontSize: 'var(--text-control)' }}>{issue.id.slice(0, 10)}</span>
@@ -2484,12 +2508,6 @@ function IssueDetailModal({ issueId, onClose, onReactivated, showOk, showError }
     return () => { cancelled = true; };
   }, [issueId]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const reactivate = async (mode: 'reanalyze' | 'review') => {
     if (!issue) return;
     setBusy(true);
@@ -2506,60 +2524,59 @@ function IssueDetailModal({ issueId, onClose, onReactivated, showOk, showError }
   const status = issue?.status;
   const hasAnalysis = !!analysis;
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.55)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 240 }}>
-      <div style={{ width: 'min(860px, calc(100vw - 80px))', height: 'min(720px, calc(100vh - 64px))', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-        <div className="audit-top" style={{ borderBottom: '1px solid var(--border)' }}>
-          <div className="audit-top-info">
-            <div className="audit-top-titlerow">
-              <span className="req-id" style={{ fontSize: 'var(--text-control)' }}>{issueId.slice(0, 10)}</span>
-              <CopyIdButton value={issueId} title="复制需求编号" />
-              <span className="audit-top-title" style={{ fontWeight: 700, fontSize: 'var(--text-title)' }} title={issue?.title}>{issue?.title || '需求详情'}</span>
-              {status && <span className={'chip ' + (STATUS_COLOR[status] ?? '')}>{STATUS_LABEL[status] ?? status}</span>}
+    <Modal
+      title={
+        <div style={{ minWidth: 0 }}>
+          <div className="audit-top-titlerow">
+            <span className="req-id" style={{ fontSize: 'var(--text-control)' }}>{issueId.slice(0, 10)}</span>
+            <CopyIdButton value={issueId} title="复制需求编号" />
+            <span className="audit-top-title" style={{ fontWeight: 700, fontSize: 'var(--text-title)' }} title={issue?.title}>{issue?.title || '需求详情'}</span>
+            {status && <span className={'chip ' + (STATUS_COLOR[status] ?? '')}>{STATUS_LABEL[status] ?? status}</span>}
+          </div>
+          {issue && (
+            <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontWeight: 400, marginTop: 4, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className={'chip ' + (SEV_COLOR[issue.category] || 'blue')} style={{ padding: '0 7px', fontSize: 'var(--text-micro)' }}>{issue.category}</span>
+              <span className={'chip ' + (SEV_COLOR[issue.severity] || '')} style={{ padding: '0 7px', fontSize: 'var(--text-micro)' }}>{issue.severity}</span>
+              {(() => { const s = issueSourceMeta(issue.source_type); return (
+                <span className={'chip ' + s.chip} style={{ padding: '0 7px', fontSize: 'var(--text-micro)' }} title={`需求来源：${s.label}`}>
+                  <Icon name="inbox" size={11} style={{ marginRight: 3, opacity: .7 }} />来源 · {s.label}
+                </span>
+              ); })()}
+              <span>{fmtFull(issue.created_at)}</span>
             </div>
-            {issue && (
-              <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', marginTop: 2, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                <span className={'chip ' + (SEV_COLOR[issue.category] || 'blue')} style={{ padding: '0 7px', fontSize: 'var(--text-micro)' }}>{issue.category}</span>
-                <span className={'chip ' + (SEV_COLOR[issue.severity] || '')} style={{ padding: '0 7px', fontSize: 'var(--text-micro)' }}>{issue.severity}</span>
-                {(() => { const s = issueSourceMeta(issue.source_type); return (
-                  <span className={'chip ' + s.chip} style={{ padding: '0 7px', fontSize: 'var(--text-micro)' }} title={`需求来源：${s.label}`}>
-                    <Icon name="inbox" size={11} style={{ marginRight: 3, opacity: .7 }} />来源 · {s.label}
-                  </span>
-                ); })()}
-                <span>{fmtFull(issue.created_at)}</span>
-              </div>
-            )}
-          </div>
-          <button className="icon-btn" title="关闭 (Esc)" onClick={onClose}><Icon name="x" size={18} /></button>
+          )}
         </div>
-
-        <div ref={scrollRef} className="diff-viewport scroll" style={{ flex: 1, minHeight: 0 }}>
-          {loading
-            ? <div className="empty-compact" style={{ padding: '40px 0' }}>加载中…</div>
-            : issue
-              ? <IssueReportBody issue={issue} analysis={analysis} analysisLoading={false} />
-              : <div className="empty" style={{ flex: 1 }}><Icon name="alert" /><div>需求不存在或已被删除</div></div>}
-        </div>
-
-        {(status === 'rejected' || status === 'deferred') && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 18px', borderTop: '1px solid var(--border)', background: 'var(--bg-1)' }}>
-            <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-              {status === 'deferred' ? '暂不处置 · 重启只能重新分析（项目可能已变化）' : '已拒绝 · 可重新启用'}
-            </span>
-            <span style={{ flex: 1 }} />
-            {status === 'rejected' && hasAnalysis && (
-              <button className="btn btn-sm" disabled={busy} onClick={() => reactivate('review')}
-                title="沿用已有分析结果，直接退回「需求审核」闸口">
-                <Icon name="refresh" size={14} />退回需求审核
-              </button>
-            )}
-            <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => reactivate('reanalyze')}
-              title="回到分析队列重新分析，完成后进入「需求审核」">
-              <Icon name="refresh" size={14} />{busy ? '处理中…' : '重新分析'}
+      }
+      width="min(860px, 94vw)"
+      noBodyPadding
+      busy={busy}
+      onClose={onClose}
+      footer={(status === 'rejected' || status === 'deferred') ? (
+        <>
+          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginRight: 'auto' }}>
+            {status === 'deferred' ? '暂不处置 · 重启只能重新分析（项目可能已变化）' : '已拒绝 · 可重新启用'}
+          </span>
+          {status === 'rejected' && hasAnalysis && (
+            <button className="btn btn-sm" disabled={busy} onClick={() => reactivate('review')}
+              title="沿用已有分析结果，直接退回「需求审核」闸口">
+              <Icon name="refresh" size={14} />退回需求审核
             </button>
-          </div>
-        )}
+          )}
+          <button className="btn btn-sm btn-primary" disabled={busy} onClick={() => reactivate('reanalyze')}
+            title="回到分析队列重新分析，完成后进入「需求审核」">
+            <Icon name="refresh" size={14} />{busy ? '处理中…' : '重新分析'}
+          </button>
+        </>
+      ) : undefined}
+    >
+      <div ref={scrollRef} className="diff-viewport scroll" style={{ height: 'min(620px, 72vh)' }}>
+        {loading
+          ? <div className="empty-compact" style={{ padding: '40px 0' }}>加载中…</div>
+          : issue
+            ? <IssueReportBody issue={issue} analysis={analysis} analysisLoading={false} />
+            : <div className="empty" style={{ flex: 1 }}><Icon name="alert" /><div>需求不存在或已被删除</div></div>}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -2650,7 +2667,25 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   const [crIssues, setCrIssues] = useState<CrIssueRef[]>([]);
   // 工单组成员浮层开合 + 摘出中（review_2 阶段从合并 CR 摘出某成员需求重审）。
   const [crIssuesOpen, setCrIssuesOpen] = useState(false);
+  const crIssuesRef = useRef<HTMLSpanElement>(null);
   const [detaching, setDetaching] = useState<string | null>(null);
+  useEffect(() => {
+    setCrIssuesOpen(false);
+  }, [sel]);
+  useEffect(() => {
+    if (!crIssuesOpen) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof Node && crIssuesRef.current?.contains(e.target)) return;
+      setCrIssuesOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setCrIssuesOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [crIssuesOpen]);
   const [diffMode, setDiffMode] = useState<'unified' | 'split'>('unified');
   const [tab, setTab] = useState<'report' | 'diff' | 'logs'>('report');
   const [compareOpen, setCompareOpen] = useState(false);
@@ -3883,18 +3918,48 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
                   <span className="code">{l.t === 'add' ? '+ ' : l.t === 'del' ? '- ' : '  '}{l.code}</span>
                 </div>
               ))
-              : <div className="diff-split-wrap">
-                  <div>{h.lines.filter(l => l.t !== 'add').map((l, i) => (
-                    <div key={i} className={'diff-line ' + (l.t === 'del' ? 'del' : '')}>
-                      <span className="gut">{l.n1}</span><span className="code">{l.code}</span>
+              : (() => {
+                  // 按变更块对齐左右两栏：较短一侧补 .diff-line.pad 占位行，避免增删行错位。
+                  const pairs: { left: typeof h.lines[number] | null; right: typeof h.lines[number] | null }[] = [];
+                  let idx = 0;
+                  while (idx < h.lines.length) {
+                    const cur = h.lines[idx];
+                    if (cur.t !== 'add' && cur.t !== 'del') {
+                      pairs.push({ left: cur, right: cur });
+                      idx++;
+                    } else {
+                      const dels: typeof h.lines = [];
+                      const adds: typeof h.lines = [];
+                      while (idx < h.lines.length && (h.lines[idx].t === 'add' || h.lines[idx].t === 'del')) {
+                        if (h.lines[idx].t === 'del') dels.push(h.lines[idx]);
+                        else adds.push(h.lines[idx]);
+                        idx++;
+                      }
+                      const maxLen = Math.max(dels.length, adds.length);
+                      for (let k = 0; k < maxLen; k++) {
+                        pairs.push({ left: dels[k] ?? null, right: adds[k] ?? null });
+                      }
+                    }
+                  }
+                  return (
+                    <div className="diff-split-wrap">
+                      <div>{pairs.map((p, i) => p.left ? (
+                        <div key={i} className={'diff-line ' + (p.left.t === 'del' ? 'del' : '')}>
+                          <span className="gut">{p.left.n1}</span><span className="code">{p.left.code}</span>
+                        </div>
+                      ) : (
+                        <div key={i} className="diff-line pad"><span className="gut" /><span className="code">{' '}</span></div>
+                      ))}</div>
+                      <div>{pairs.map((p, i) => p.right ? (
+                        <div key={i} className={'diff-line ' + (p.right.t === 'add' ? 'add' : '')}>
+                          <span className="gut">{p.right.n2}</span><span className="code">{p.right.code}</span>
+                        </div>
+                      ) : (
+                        <div key={i} className="diff-line pad"><span className="gut" /><span className="code">{' '}</span></div>
+                      ))}</div>
                     </div>
-                  ))}</div>
-                  <div>{h.lines.filter(l => l.t !== 'del').map((l, i) => (
-                    <div key={i} className={'diff-line ' + (l.t === 'add' ? 'add' : '')}>
-                      <span className="gut">{l.n2}</span><span className="code">{l.code}</span>
-                    </div>
-                  ))}</div>
-                </div>
+                  );
+                })()
             }
           </div>
         ))}
@@ -3964,9 +4029,9 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   const renderLogFilters = () => (
     <div className="seg" style={{ flexShrink: 0 }}>
       <button className={hideResults ? 'on' : ''} onClick={() => { setHideResults(v => !v); setSpeechOnly(false); }}
-        title="隐藏工具结果行（↳）">隐藏结果</button>
+        title="隐藏工具结果行">隐藏结果</button>
       <button className={speechOnly ? 'on' : ''} onClick={() => { setSpeechOnly(v => !v); setHideResults(false); }}
-        title="只看 Agent 发言（💬）">仅发言</button>
+        title="只看 Agent 发言">仅发言</button>
     </div>
   );
 
@@ -3991,7 +4056,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
               </button>
             </div>
           </div>
-          <div className="log-body scroll" style={{ border: '1px solid var(--ember)', borderRadius: 'var(--radius-sm)', maxHeight: '52vh' }}
+          <div className="log-body scroll" style={{ border: '1px solid var(--ember-border)', borderRadius: 'var(--radius-sm)' }}
             onScroll={e => {
               const el = e.currentTarget;
               setLiveAutoScroll(el.scrollHeight - el.scrollTop - el.clientHeight < 40);
@@ -4079,7 +4144,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
 
   return (
     <div className="audit-page">
-      <div className="audit-top audit-head-main" style={{ height: 56 }}>
+      <div className="audit-top audit-head-main">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
           <span className="en">AUDIT</span><span className="cn">· 功能审计</span>
         </div>
@@ -4141,7 +4206,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
           ) : cr ? (
             <>
               {/* 顶部标题栏 */}
-              <div className="audit-top">
+              <div className="audit-top audit-detail-head" style={{ position: 'relative', zIndex: 25 }}>
                 <div className="audit-top-info">
                   <div className="audit-top-titlerow">
                     <span className="req-id" style={{ fontSize: 'var(--text-control)' }}>{cr.id.slice(0, 10)}</span>
@@ -4150,7 +4215,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
                     {session && <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)' }}>迭代 {session.iteration_count} 轮</span>}
                     {grade && <span className={'chip ' + (grade.tier === 'T3' ? 'red' : grade.tier === 'T2' ? 'amber' : grade.tier === 'T1' ? 'blue' : 'green')} title={grade.rationale}>风险 {grade.tier} · {grade.change_class}</span>}
                     {crIssues.length > 1 && (
-                      <span style={{ position: 'relative', display: 'inline-flex' }}>
+                      <span ref={crIssuesRef} style={{ position: 'relative', display: 'inline-flex' }}>
                         <button className="chip ember" onClick={() => setCrIssuesOpen(o => !o)}
                           style={{ cursor: 'pointer', border: 'none', gap: 4 }}
                           title="查看工单组成员（代码审核阶段可摘出某条退回重审）">
@@ -4158,7 +4223,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
                           <Icon name="chevDown" size={11} style={{ transition: 'transform .15s', transform: crIssuesOpen ? 'rotate(180deg)' : 'none' }} />
                         </button>
                         {crIssuesOpen && (
-                          <div className="mention-pop" style={{ left: 0, right: 'auto', top: 'calc(100% + 6px)', minWidth: 300, maxWidth: 400, padding: 4 }}>
+                          <div className="mention-pop" style={{ left: 0, right: 'auto', top: 'calc(100% + 6px)', bottom: 'auto', marginBottom: 0, minWidth: 300, maxWidth: 400, padding: 4, zIndex: 60 }}>
                             {crIssues.map(ci => (
                               <div key={ci.issue_id} className="mention-row" style={{ cursor: 'default', alignItems: 'center', gap: 8 }}>
                                 <div style={{ minWidth: 0, flex: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -4409,98 +4474,95 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
       )}
 
       {intakeOpen && activeProject && (
-        <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 220 }}>
-          <div style={{ width: 720, height: 'min(560px, calc(100vh - 40px))', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
-            <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div className="eyebrow" style={{ fontSize: 'var(--text-section)' }}>
-                <span className="cn">需求入口</span>
-                <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', marginLeft: 8, fontFamily: 'var(--font-sans)', letterSpacing: 0, textTransform: 'none' }}>{activeProject.name}</span>
-              </div>
-              <button className="icon-btn" onClick={() => setIntakeOpen(false)}><Icon name="x" size={18} /></button>
-            </div>
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-              <IntakePanel key={activeProject.id} projectId={activeProject.id} tabOrder={['bulk', 'manual', 'github', 'webhook']} />
-            </div>
+        <Modal
+          title={
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span>需求入口</span>
+              <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontWeight: 400 }}>{activeProject.name}</span>
+            </span>
+          }
+          icon="inbox"
+          width={720}
+          noBodyPadding
+          onClose={() => setIntakeOpen(false)}
+        >
+          <div style={{ height: 'min(520px, 74vh)', display: 'flex', flexDirection: 'column' }}>
+            <IntakePanel key={activeProject.id} projectId={activeProject.id} tabOrder={['bulk', 'manual', 'github', 'webhook']} />
           </div>
-        </div>
+        </Modal>
       )}
 
       {showLedger && (
-        <div onMouseDown={() => setShowLedger(false)}
-          style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 220 }}>
-          <div onMouseDown={e => e.stopPropagation()}
-            style={{ width: 'min(820px, calc(100vw - 64px))', height: 'min(680px, calc(100vh - 64px))', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-            <div style={{ padding: '16px 20px 12px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div className="eyebrow" style={{ fontSize: 'var(--text-section)', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-                <span className="cn">全量需求总账</span>
-                {activeProject && (
-                  <div ref={ledgerProjRef} style={{ position: 'relative' }}>
-                    <button type="button" className="chip ember" onClick={() => setLedgerProjOpen(o => !o)}
-                      title="切换项目（同步功能审计页）"
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', border: 'none' }}>
-                      {activeProject.name}
-                      <Icon name="chevDown" size={12} style={{ transition: 'transform .15s', transform: ledgerProjOpen ? 'rotate(180deg)' : 'none' }} />
-                    </button>
-                    {ledgerProjOpen && (
-                      <div className="mention-pop" style={{ left: 0, top: 'calc(100% + 6px)', bottom: 'auto', minWidth: 240, maxWidth: 320, marginBottom: 0, zIndex: 40 }}>
-                        {projects.map(p => (
-                          <div key={p.id} className="mention-row" onClick={() => { if (p.id !== activeProject.id) setActiveProject(p); setLedgerProjOpen(false); }}>
-                            <div className="proj-logo" style={{ background: '#e8772e', width: 26, height: 26, fontSize: 'var(--text-label)', borderRadius: 8 }}>{p.name[0]}</div>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div className="nm" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                {p.name}
-                                {p.id === activeProject.id && (
-                                  <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--ember)', display: 'inline-block', flexShrink: 0 }} />
-                                )}
-                              </div>
-                              <div className="rl">{p.description || p.slug}</div>
+        <Modal
+          title={
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+              <span>全量需求总账</span>
+              {activeProject && (
+                <div ref={ledgerProjRef} style={{ position: 'relative' }}>
+                  <button type="button" className="chip ember" onClick={() => setLedgerProjOpen(o => !o)}
+                    title="切换项目（同步功能审计页）"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', border: 'none' }}>
+                    {activeProject.name}
+                    <Icon name="chevDown" size={12} style={{ transition: 'transform .15s', transform: ledgerProjOpen ? 'rotate(180deg)' : 'none' }} />
+                  </button>
+                  {ledgerProjOpen && (
+                    <div className="mention-pop" style={{ left: 0, top: 'calc(100% + 6px)', bottom: 'auto', minWidth: 240, maxWidth: 320, maxHeight: 280, overflowY: 'auto', marginBottom: 0, zIndex: 60 }}>
+                      {projects.map(p => (
+                        <div key={p.id} className="mention-row" onClick={() => { if (p.id !== activeProject.id) setActiveProject(p); setLedgerProjOpen(false); }}>
+                          <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 26, height: 26, fontSize: 'var(--text-label)', borderRadius: 8 }}>{p.name[0]}</div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div className="nm" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                              {p.name}
+                              {p.id === activeProject.id && (
+                                <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--ember)', display: 'inline-block', flexShrink: 0 }} />
+                              )}
                             </div>
-                            <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                              {(projectReviewCounts[p.id]?.issue ?? 0) > 0 && (
-                                <span className="chip amber" title="待审核需求" style={{ padding: '1px 6px', fontSize: 'var(--text-micro)' }}>需 {projectReviewCounts[p.id].issue}</span>
-                              )}
-                              {(projectReviewCounts[p.id]?.code ?? 0) > 0 && (
-                                <span className="chip amber" title="待审核代码" style={{ padding: '1px 6px', fontSize: 'var(--text-micro)' }}>码 {projectReviewCounts[p.id].code}</span>
-                              )}
-                            </span>
+                            <div className="rl">{p.description || p.slug}</div>
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-                <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-sans)', letterSpacing: 0, textTransform: 'none' }}>所有状态 · 看 / 下钻 / 整理</span>
-              </div>
-              <button className="icon-btn" onClick={() => setShowLedger(false)}><Icon name="x" size={18} /></button>
+                          <span style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
+                            {(projectReviewCounts[p.id]?.issue ?? 0) > 0 && (
+                              <span className="chip amber" title="待审核需求" style={{ padding: '1px 6px', fontSize: 'var(--text-micro)' }}>需 {projectReviewCounts[p.id].issue}</span>
+                            )}
+                            {(projectReviewCounts[p.id]?.code ?? 0) > 0 && (
+                              <span className="chip amber" title="待审核代码" style={{ padding: '1px 6px', fontSize: 'var(--text-micro)' }}>码 {projectReviewCounts[p.id].code}</span>
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+              <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontWeight: 400 }}>所有状态 · 看 / 下钻 / 整理</span>
             </div>
-            <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-              <LedgerView projectId={activeProject?.id ?? ''} refreshKey={ledgerRefresh} sel={sel}
-                onSelectIssue={async id => {
-                  // 下钻到该需求并对齐审核闸口：有变更请求(已进入代码阶段，含已合并)→切「审核代码」选中其 CR；
-                  // 仍在审核闸口的需求→切「审核需求」选中；其余无审核闸口归宿的状态（已拒绝 / 暂不处置 /
-                  // 待整理 / 分析中等）→开「详情查看」浮层只读查看，避免被默认落位 effect 清掉而无处可看。
-                  // 标记 gate 已定，避免默认落位 effect 覆盖此次跳转意图。
-                  // 分批加载下 CR 可能未载入，resolveCr 命中内存则直接用、否则按需补拉单条。
-                  const cr = await resolveCr(id);
-                  if (cr) {
-                    gateInitRef.current = loadedProjectId;
-                    if (cr.status === 'merged') setShowMerged(true);  // 已合并 CR 需开启显示才会出现在左栏
-                    setGate('code'); setSel({ kind: 'cr', id: cr.id }); setDecided(null); setShowLedger(false);
-                  } else if (pendingIssues.some(i => i.id === id)) {
-                    gateInitRef.current = loadedProjectId;
-                    setGate('issue'); setSel({ kind: 'issue', id }); setDecided(null); setShowLedger(false);
-                  } else {
-                    setDetailIssueId(id);
-                  }
-                }}
-                onRefineTriage={refineTriageItems} onRejectIssues={rejectIssuesItems}
-                refiningIds={refiningIds}
-                showMerged={showMerged} onToggleMerged={() => setShowMerged(v => !v)}
-                mergedCount={mergedTotal}
-                initialStatus={ledgerStatus} />
-            </div>
+          }
+          icon="layers"
+          width="min(840px, 94vw)"
+          noBodyPadding
+          onClose={() => setShowLedger(false)}
+        >
+          <div style={{ height: 'min(620px, 76vh)', display: 'flex', flexDirection: 'column' }}>
+            <LedgerView projectId={activeProject?.id ?? ''} refreshKey={ledgerRefresh} sel={sel}
+              onSelectIssue={async id => {
+                const cr = await resolveCr(id);
+                if (cr) {
+                  gateInitRef.current = loadedProjectId;
+                  if (cr.status === 'merged') setShowMerged(true);
+                  setGate('code'); setSel({ kind: 'cr', id: cr.id }); setDecided(null); setShowLedger(false);
+                } else if (pendingIssues.some(i => i.id === id)) {
+                  gateInitRef.current = loadedProjectId;
+                  setGate('issue'); setSel({ kind: 'issue', id }); setDecided(null); setShowLedger(false);
+                } else {
+                  setDetailIssueId(id);
+                }
+              }}
+              onRefineTriage={refineTriageItems} onRejectIssues={rejectIssuesItems}
+              refiningIds={refiningIds}
+              showMerged={showMerged} onToggleMerged={() => setShowMerged(v => !v)}
+              mergedCount={mergedTotal}
+              initialStatus={ledgerStatus} />
           </div>
-        </div>
+        </Modal>
       )}
 
       {detailIssueId && (

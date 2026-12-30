@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon';
+import { ConfirmDialog } from '../components/Modal';
+import Toast, { type ToastData } from '../components/Toast';
 import BlueprintStudio, { DISPLAY_STATUS } from '../components/BlueprintStudio';
 import { listProjects, listBlueprintDrafts, deleteBlueprintDraft, type Project, type BlueprintDraftSummary } from '../services';
 
@@ -24,6 +26,7 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
   const [projOpen, setProjOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<BlueprintDraftSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [toast, setToast] = useState<ToastData | null>(null);
   const projRef = useRef<HTMLDivElement>(null);
 
   const active = projects.find(p => p.id === activeId) ?? null;
@@ -69,16 +72,9 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
     if (!deleteTarget) return;
     setDeleting(true);
     try { await deleteBlueprintDraft(deleteTarget.id); setDeleteTarget(null); if (activeId) await loadDrafts(activeId); }
-    catch (e) { alert(String(e)); }
+    catch (e) { setToast({ msg: String(e), tone: 'error' }); }
     finally { setDeleting(false); }
   };
-
-  useEffect(() => {
-    if (!deleteTarget) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDeleteTarget(null); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [deleteTarget]);
 
   // ── 详情视图：工作台 ──
   if (inDetail && active) {
@@ -100,14 +96,14 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
   return (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       {/* 头栏：孵化台标识 + 项目选择器 + 新建需求 */}
-      <div className="audit-top" style={{ height: 56 }}>
+      <div className="audit-top">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
           <span className="en">INCUBATOR</span><span className="cn">· 需求孵化台</span>
         </div>
         <div style={{ position: 'relative', minWidth: 200, maxWidth: 300 }} ref={projRef}>
           {active ? (
             <div className="proj-select" onClick={() => setProjOpen(o => !o)} style={{ cursor: 'pointer', padding: '5px 10px', gap: 8 }}>
-              <div className="proj-logo" style={{ background: '#e8772e', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{active.name[0]}</div>
+              <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{active.name[0]}</div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="proj-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{active.name}</div>
                 <div className="proj-meta" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{active.description || active.slug}</div>
@@ -121,7 +117,7 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
             <div className="mention-pop" style={{ left: 0, right: 0, top: 'calc(100% + 6px)', bottom: 'auto', width: '100%', marginBottom: 0, maxHeight: 360, overflowY: 'auto' }}>
               {projects.map(p => (
                 <div key={p.id} className="mention-row" onClick={() => { setActiveId(p.id); setProjOpen(false); }}>
-                  <div className="proj-logo" style={{ background: '#e8772e', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{p.name[0]}</div>
+                  <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{p.name[0]}</div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="nm" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>{p.name}{p.id === activeId && <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--ember)', display: 'inline-block' }} />}</div>
                     <div className="rl">{p.description || p.slug}</div>
@@ -152,7 +148,7 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
             {drafts.map(d => {
               const st = DISPLAY_STATUS[d.display_status] ?? DISPLAY_STATUS.drafting;
               return (
-                <div key={d.id} className="panel" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, cursor: 'pointer' }}
+                <div key={d.id} className="panel draft-card" style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}
                   onClick={() => { setSelectedDraftId(d.id); setIsNew(false); }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
                     <div style={{ flex: 1, minWidth: 0, fontWeight: 600, fontSize: 'var(--text-title)', lineHeight: 'var(--leading-snug, 1.3)' }}>{d.title || '未命名需求'}</div>
@@ -176,29 +172,17 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
         )}
       </div>
 
-      {/* 删除二次确认（关闭只走 ✕ / Esc，不点遮罩关闭，符合 DESIGN.md）*/}
       {deleteTarget && (
-        <div style={{ position: 'fixed', inset: 'var(--win-gutter, 0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(2px)', display: 'grid', placeItems: 'center', zIndex: 1000 }}>
-          <div className="rise" style={{ width: 'min(440px, 92%)', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 16, boxShadow: 'var(--shadow-lg)', padding: '18px 20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-              <div style={{ width: 30, height: 30, borderRadius: 8, background: 'rgba(219,90,64,.14)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                <Icon name="trash" size={15} style={{ color: 'var(--red)' }} />
-              </div>
-              <div style={{ flex: 1, fontWeight: 600, fontSize: 'var(--text-body)' }}>删除需求改动</div>
-              <button className="icon-btn" onClick={() => setDeleteTarget(null)} title="取消"><Icon name="x" size={15} /></button>
-            </div>
-            <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-2)', lineHeight: 'var(--leading-relaxed)' }}>
-              确定删除「<b style={{ color: 'var(--text)' }}>{deleteTarget.title || '未命名需求'}</b>」？其 PRD / 规格 / 任务草稿与对话历史将一并删除，且不可恢复。
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, marginTop: 18 }}>
-              <button className="btn btn-sm btn-ghost" onClick={() => setDeleteTarget(null)} disabled={deleting}>取消</button>
-              <button className="btn btn-sm btn-danger" onClick={confirmDelete} disabled={deleting}>
-                <Icon name="trash" size={13} />{deleting ? '删除中…' : '删除'}
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDialog
+          title="删除需求改动"
+          message={<>确定删除「<b style={{ color: 'var(--text)' }}>{deleteTarget.title || '未命名需求'}</b>」？其 PRD / 规格 / 任务草稿与对话历史将一并删除，且不可恢复。</>}
+          confirmLabel={deleting ? '删除中…' : '删除'}
+          busy={deleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteTarget(null)}
+        />
       )}
+      <Toast data={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

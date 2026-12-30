@@ -2,6 +2,8 @@ import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMe
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
 import { Avatar, MeAvatar } from '../components/Avatar';
+import Modal, { ConfirmDialog } from '../components/Modal';
+import Callout from '../components/Callout';
 import { useOperator } from '../operator';
 import { primeAgents } from '../agents-store';
 import Block from '../components/Block';
@@ -285,17 +287,17 @@ async function copyText(text: string): Promise<void> {
 function attachmentBlock(a: ConversationAttachment): BlockType {
   const meta = `${a.mime.split('/').pop()?.toUpperCase() ?? 'FILE'} · ${formatBytes(a.size_bytes)}`;
   if (a.kind === 'image') {
-    return { t: 'image', id: a.id, label: a.original_name, meta, color: '#4f8ed1', mime: a.mime, size: a.size_bytes };
+    return { t: 'image', id: a.id, label: a.original_name, meta, color: 'var(--blue)', mime: a.mime, size: a.size_bytes };
   }
-  return { t: 'file', id: a.id, name: a.original_name, meta, color: '#e0a32e', mime: a.mime, size: a.size_bytes };
+  return { t: 'file', id: a.id, name: a.original_name, meta, color: 'var(--amber)', mime: a.mime, size: a.size_bytes };
 }
 
 function contextAttachmentBlock(a: ConversationAttachment): BlockType {
   const meta = `上下文 · ${a.mime.split('/').pop()?.toUpperCase() ?? 'FILE'} · ${formatBytes(a.size_bytes)}`;
   if (a.kind === 'image') {
-    return { t: 'image', id: a.id, label: a.original_name, meta, color: '#4f8ed1', mime: a.mime, size: a.size_bytes };
+    return { t: 'image', id: a.id, label: a.original_name, meta, color: 'var(--blue)', mime: a.mime, size: a.size_bytes };
   }
-  return { t: 'file', id: a.id, name: a.original_name, meta, color: '#e0a32e', mime: a.mime, size: a.size_bytes };
+  return { t: 'file', id: a.id, name: a.original_name, meta, color: 'var(--amber)', mime: a.mime, size: a.size_bytes };
 }
 
 // 工作区文件引用块：消息携带 .autoforge/ 相对路径，后端在构建 Agent 提示时按需读取内容。
@@ -330,7 +332,7 @@ function ConvItem({ c, active, agentMap, onSelect }: {
       {isG
         ? <div className="av sq" style={{ width: 46, height: 46, background: c.color, fontSize: 'var(--text-heading)' }}>{c.initial ?? c.name?.[0] ?? '群'}</div>
         : a ? <Avatar agent={a} size={46} status={c.unread > 0 ? 'online' : undefined} />
-            : <div className="av" style={{ width: 46, height: 46, background: '#888' }}>?</div>}
+            : <div className="av" style={{ width: 46, height: 46, background: 'var(--bg-3)', color: 'var(--text-2)' }}>?</div>}
       <div className="conv-main">
         <div className="conv-top">
           <span className="conv-name">{t}</span>
@@ -394,10 +396,21 @@ function ConvList({ convs, agents, active, onSelect, onNew, onOpenArchive, colla
         </div>
       </div>
       <div className="list-body scroll">
-        <div className="list-group-label">群聊 · 需求讨论</div>
-        {groups.filter(match).map(c => <ConvItem key={c.id} c={c} active={active} agentMap={agentMap} onSelect={onSelect} />)}
-        <div className="list-group-label">Agent · 单独会议室</div>
-        {directs.filter(match).map(c => <ConvItem key={c.id} c={c} active={active} agentMap={agentMap} onSelect={onSelect} />)}
+        {(() => {
+          const matchedGroups = groups.filter(match);
+          const matchedDirects = directs.filter(match);
+          if (q.trim() && matchedGroups.length === 0 && matchedDirects.length === 0) {
+            return <div className="empty-compact" style={{ padding: '28px 12px', textAlign: 'center' }}>未找到匹配「{q.trim()}」的会议室</div>;
+          }
+          return (
+            <>
+              <div className="list-group-label">群聊 · 需求讨论</div>
+              {matchedGroups.map(c => <ConvItem key={c.id} c={c} active={active} agentMap={agentMap} onSelect={onSelect} />)}
+              <div className="list-group-label">Agent · 单独会议室</div>
+              {matchedDirects.map(c => <ConvItem key={c.id} c={c} active={active} agentMap={agentMap} onSelect={onSelect} />)}
+            </>
+          );
+        })()}
       </div>
     </div>
   );
@@ -431,13 +444,13 @@ function MessageRow({ m, agents, isGroup, highlighted, searchTerm, rowRef, onBub
       {me
         ? <MeAvatar size={36} />
         : isInnate
-            ? <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={20} /></div>
+            ? <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={20} /></div>
         : isGroup
             // 群聊里 agent 头像不在每条消息上重复显示——统一由左上角堆叠按发言序展示。
             // 保留 36px 占位维持消息缩进，让堆叠浮在这条头像列里。
             ? <div className="av" style={{ width: 36, height: 36, visibility: 'hidden' }} />
         : a ? <Avatar agent={a} size={36} />
-            : <div className="av" style={{ width: 36, height: 36, background: '#888', fontSize: 'var(--text-body)' }}>?</div>}
+            : <div className="av" style={{ width: 36, height: 36, background: 'var(--bg-3)', color: 'var(--text-2)', fontSize: 'var(--text-body)' }}>?</div>}
       <div className="msg-body">
         {!me && (a || isInnate) && (
           <div className="msg-meta">
@@ -613,223 +626,211 @@ function CodeNowModal({ conversationId, onClose, onError }: {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 240 }}>
-      <div style={{ width: 540, maxWidth: '92vw', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Icon name="zap" size={20} style={{ color: 'var(--ember)' }} />
-          <div>
-            <div className="eyebrow" style={{ fontSize: 'var(--text-section)' }}><span className="cn">立即编码</span></div>
-            <div style={{ fontSize: 'var(--text-control)', color: 'var(--text-3)', marginTop: 4 }}>据本次讨论创建需求并直接交编码 Agent 实现（跳过需求审核，仍走代码审核）</div>
+    <Modal
+      title={
+        <div>
+          <div style={{ fontSize: 'var(--text-section)', fontWeight: 700 }}>立即编码</div>
+          <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontWeight: 400, marginTop: 2 }}>
+            据本次讨论创建需求并直接交编码 Agent 实现（跳过需求审核，仍走代码审核）
           </div>
-          <button className="icon-btn" style={{ marginLeft: 'auto' }} onClick={onClose}><Icon name="x" size={18} /></button>
         </div>
-
-        {done ? (
-          <div style={{ padding: '28px 20px', textAlign: 'center' }}>
-            <Icon name="check" size={28} style={{ color: 'var(--green)' }} />
-            <div style={{ marginTop: 10, fontSize: 'var(--text-body)', color: 'var(--text)' }}>已创建需求并开始编码</div>
-            <div style={{ marginTop: 6, fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>CR {done}</div>
-            <div style={{ marginTop: 6, fontSize: 'var(--text-caption)', color: 'var(--text-3)' }}>进度与代码审核请见「变更审核」页</div>
+      }
+      icon="zap"
+      width={560}
+      busy={submitting}
+      onClose={onClose}
+      footer={done ? undefined : (
+        <>
+          {!drafting && briefData && (
+            <button className="btn btn-ghost btn-sm" style={{ marginRight: 'auto' }} onClick={handleDraft} disabled={submitting} title="据当前讨论重新梳理需求">
+              <Icon name="refresh" size={14} />
+              <span>重新梳理</span>
+            </button>
+          )}
+          <button className="btn" onClick={onClose} disabled={submitting}>取消</button>
+          <button className="btn btn-primary" onClick={handleStart} disabled={submitting || drafting || !title.trim() || !brief.trim()}>
+            {submitting ? <Icon name="refresh" size={15} className="spin" /> : <Icon name="zap" size={15} />}
+            <span>{submitting ? '创建中…' : '创建需求并开始编码'}</span>
+          </button>
+        </>
+      )}
+    >
+      {done ? (
+        <div style={{ padding: '18px 8px', textAlign: 'center' }}>
+          <Icon name="check" size={28} style={{ color: 'var(--green-text)' }} />
+          <div style={{ marginTop: 10, fontSize: 'var(--text-body)', color: 'var(--text)' }}>已创建需求并开始编码</div>
+          <div style={{ marginTop: 6, fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>CR {done}</div>
+          <div style={{ marginTop: 6, fontSize: 'var(--text-caption)', color: 'var(--text-3)' }}>进度与代码审核请见「变更审核」页</div>
+        </div>
+      ) : drafting ? (
+        <div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+            <Icon name="brain" size={22} style={{ color: 'var(--ember)', animation: 'pulse 2s ease-in-out infinite' }} />
+            <div style={{ fontSize: 'var(--text-body)', color: 'var(--text)', fontWeight: 500 }}>
+              {thinkLog ? 'AI 正在梳理讨论' : '正在连接 AI 并收集上下文'}
+            </div>
+            <span style={{ marginLeft: 'auto', fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+              {elapsed}s
+            </span>
+            <Icon name="refresh" size={14} className="spin" style={{ color: 'var(--text-3)' }} />
           </div>
-        ) : (
-          <>
-            {/* 梳理中：实时流式思考日志 */}
-            {drafting ? (
-              <div style={{ padding: '18px 20px' }}>
-                {/* 标题行 + 计时，让等待始终有可见进展 */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                  <Icon name="brain" size={22} style={{ color: 'var(--ember)', animation: 'pulse 2s ease-in-out infinite' }} />
-                  <div style={{ fontSize: 'var(--text-body)', color: 'var(--text)', fontWeight: 500 }}>
-                    {thinkLog ? 'AI 正在梳理讨论' : '正在连接 AI 并收集上下文'}
-                  </div>
-                  <span style={{ marginLeft: 'auto', fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
-                    {elapsed}s
+
+          <div
+            ref={thinkLogRef}
+            style={{
+              height: 280,
+              overflowY: 'auto',
+              padding: 14,
+              background: 'var(--code-bg)',
+              borderRadius: 'var(--radius)',
+              border: '1px solid var(--border)',
+              fontFamily: 'var(--font-mono)',
+              fontSize: 'var(--text-caption)',
+              lineHeight: 'var(--leading-relaxed)',
+              color: 'var(--text-2)',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+            }}
+          >
+            {thinkLog || (
+              <span style={{ color: 'var(--text-faint)' }}>
+                正在收集会议室讨论与项目上下文，随后 AI 开始逐字生成…
+              </span>
+            )}
+            {thinkLog && (
+              <span style={{
+                display: 'inline-block',
+                width: 7,
+                height: 14,
+                marginLeft: 2,
+                background: 'var(--ember)',
+                verticalAlign: 'text-bottom',
+                animation: 'pulse 1s steps(2) infinite',
+              }} />
+            )}
+          </div>
+
+          <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
+            <Icon name="layers" size={13} />
+            <span>分析需求 · 识别关键模块 · 评估风险等级</span>
+          </div>
+        </div>
+      ) : (
+        <div>
+          {briefData && (
+            <div style={{ marginBottom: 14, padding: 12, background: 'var(--bg-3)', borderRadius: 'var(--radius)', borderLeft: '3px solid var(--ember)' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {briefData.requirement_type && (
+                  <span className="chip">{briefData.requirement_type}</span>
+                )}
+                {briefData.risk_level && (
+                  <span className={'chip ' + (briefData.risk_level === '高' ? 'red' : briefData.risk_level === '中' ? 'amber' : 'green')}>
+                    风险：{briefData.risk_level}
                   </span>
-                  <Icon name="refresh" size={14} className="spin" style={{ color: 'var(--text-3)' }} />
-                </div>
+                )}
+                {briefData.involved_modules.length > 0 && (
+                  <span className="chip"><Icon name="folder" size={11} />{briefData.involved_modules.length} 模块</span>
+                )}
+                {briefData.constraints.length > 0 && (
+                  <span className="chip"><Icon name="zap" size={11} />{briefData.constraints.length} 约束</span>
+                )}
+              </div>
+            </div>
+          )}
 
-                {/* 流式思考日志 */}
-                <div
-                  ref={thinkLogRef}
-                  style={{
-                    height: 280,
-                    overflowY: 'auto',
-                    padding: 14,
-                    background: 'var(--code-bg)',
-                    borderRadius: 'var(--radius)',
-                    border: '1px solid var(--border)',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: 'var(--text-caption)',
-                    lineHeight: 'var(--leading-relaxed)',
-                    color: 'var(--text-2)',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                  }}
-                >
-                  {thinkLog || (
-                    <span style={{ color: 'var(--text-faint)' }}>
-                      正在收集会议室讨论与项目上下文，随后 AI 开始逐字生成…
-                    </span>
-                  )}
-                  {thinkLog && (
-                    <span style={{
-                      display: 'inline-block',
-                      width: 7,
-                      height: 14,
-                      marginLeft: 2,
-                      background: 'var(--ember)',
-                      verticalAlign: 'text-bottom',
-                      animation: 'pulse 1s steps(2) infinite',
-                    }} />
-                  )}
-                </div>
+          <div className="field" style={{ marginBottom: 14 }}>
+            <label>需求标题</label>
+            <input value={title} onChange={e => setTitle(e.target.value)} placeholder="一句话描述要实现的需求" disabled={submitting} />
+          </div>
 
-                <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', marginTop: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <Icon name="layers" size={13} />
-                  <span>分析需求 · 识别关键模块 · 评估风险等级</span>
-                </div>
+          <div className="field" style={{ marginBottom: 6 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span>需求工单</span>
+              <div className="seg" style={{ marginLeft: 'auto' }}>
+                <button
+                  type="button"
+                  className={viewMode === 'preview' ? 'on' : ''}
+                  onClick={() => setViewMode('preview')}
+                  disabled={submitting}
+                >预览</button>
+                <button
+                  type="button"
+                  className={viewMode === 'edit' ? 'on' : ''}
+                  onClick={() => setViewMode('edit')}
+                  disabled={submitting}
+                >编辑</button>
+              </div>
+            </label>
+            {viewMode === 'preview' ? (
+              <div
+                onClick={() => !submitting && setViewMode('edit')}
+                title="点击编辑"
+                style={{
+                  minHeight: 180,
+                  maxHeight: 320,
+                  overflowY: 'auto',
+                  padding: '12px 14px',
+                  background: 'var(--bg-3)',
+                  border: '1px solid var(--border-strong)',
+                  borderRadius: 9,
+                  cursor: submitting ? 'default' : 'text',
+                }}
+              >
+                {brief.trim()
+                  ? <Markdown md={brief} />
+                  : <span style={{ color: 'var(--text-faint)', fontSize: 'var(--text-control)' }}>暂无内容，点此切换到编辑填写</span>}
               </div>
             ) : (
-              <div style={{ padding: '16px 20px' }}>
-                {/* 梳理结果摘要 */}
-                {briefData && (
-                  <div style={{ marginBottom: 14, padding: 12, background: 'var(--bg-3)', borderRadius: 'var(--radius)', borderLeft: `3px solid var(--ember)` }}>
-                    <div style={{ display: 'flex', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
-                      {briefData.requirement_type && (
-                        <span className="chip" style={{ fontSize: 'var(--text-caption)' }}>{briefData.requirement_type}</span>
-                      )}
-                      {briefData.risk_level && (
-                        <span className="chip" style={{
-                          fontSize: 'var(--text-caption)',
-                          background: briefData.risk_level === '高' ? 'var(--red-tint)' : briefData.risk_level === '中' ? 'var(--amber-tint)' : 'var(--green-tint)',
-                          color: briefData.risk_level === '高' ? 'var(--red-soft)' : briefData.risk_level === '中' ? 'var(--amber-soft)' : 'var(--green-soft)',
-                        }}>
-                          风险：{briefData.risk_level}
-                        </span>
-                      )}
-                      {briefData.involved_modules.length > 0 && (
-                        <span className="chip" style={{ fontSize: 'var(--text-caption)' }}>📁 {briefData.involved_modules.length} 模块</span>
-                      )}
-                      {briefData.constraints.length > 0 && (
-                        <span className="chip" style={{ fontSize: 'var(--text-caption)' }}>⚡ {briefData.constraints.length} 约束</span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div className="field" style={{ marginBottom: 14 }}>
-                  <label>需求标题</label>
-                  <input value={title} onChange={e => setTitle(e.target.value)} placeholder="一句话描述要实现的需求" disabled={submitting} />
-                </div>
-
-                {/* 需求工单：预览（渲染 Markdown，人性化）/ 编辑（纯文本，可改） */}
-                <div className="field" style={{ marginBottom: 6 }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span>需求工单</span>
-                    <div className="seg" style={{ marginLeft: 'auto' }}>
-                      <button
-                        type="button"
-                        className={viewMode === 'preview' ? 'on' : ''}
-                        onClick={() => setViewMode('preview')}
-                        disabled={submitting}
-                      >预览</button>
-                      <button
-                        type="button"
-                        className={viewMode === 'edit' ? 'on' : ''}
-                        onClick={() => setViewMode('edit')}
-                        disabled={submitting}
-                      >编辑</button>
-                    </div>
-                  </label>
-                  {viewMode === 'preview' ? (
-                    <div
-                      onClick={() => !submitting && setViewMode('edit')}
-                      title="点击编辑"
-                      style={{
-                        minHeight: 180,
-                        maxHeight: 320,
-                        overflowY: 'auto',
-                        padding: '12px 14px',
-                        background: 'var(--bg-3)',
-                        border: '1px solid var(--border-strong)',
-                        borderRadius: 9,
-                        cursor: submitting ? 'default' : 'text',
-                      }}
-                    >
-                      {brief.trim()
-                        ? <Markdown md={brief} />
-                        : <span style={{ color: 'var(--text-faint)', fontSize: 'var(--text-control)' }}>暂无内容，点此切换到编辑填写</span>}
-                    </div>
-                  ) : (
-                    <textarea
-                      value={brief}
-                      onChange={e => setBrief(e.target.value)}
-                      placeholder="要实现的功能点、涉及模块/文件范围、关键约束、验收要点。支持 Markdown，可自由编辑后切回预览确认。"
-                      disabled={submitting}
-                      autoFocus
-                      style={{ minHeight: 180, resize: 'vertical', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-control)', lineHeight: 'var(--leading-normal)' }}
-                    />
-                  )}
-                </div>
-
-                {/* 可折叠：回看 AI 的原始思考过程（即便上游缓冲、token 一次性涌来也能复查） */}
-                {thinkLog.trim() && (
-                  <div style={{ marginTop: 10 }}>
-                    <button
-                      type="button"
-                      onClick={() => setShowThink(v => !v)}
-                      style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--text-3)', fontSize: 'var(--text-caption)' }}
-                    >
-                      <Icon name={showThink ? 'chevron-down' : 'chevron-right'} size={13} />
-                      <span>AI 思考过程</span>
-                    </button>
-                    {showThink && (
-                      <div style={{
-                        marginTop: 8,
-                        maxHeight: 200,
-                        overflowY: 'auto',
-                        padding: 12,
-                        background: 'var(--code-bg)',
-                        borderRadius: 'var(--radius)',
-                        border: '1px solid var(--border)',
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: 'var(--text-caption)',
-                        lineHeight: 'var(--leading-relaxed)',
-                        color: 'var(--text-3)',
-                        whiteSpace: 'pre-wrap',
-                        wordBreak: 'break-word',
-                      }}>
-                        {thinkLog}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>
-                  <Icon name="layers" size={13} />
-                  <span>将自动附带最近会话快照与项目上下文文档作为编码背景</span>
-                </div>
-              </div>
+              <textarea
+                value={brief}
+                onChange={e => setBrief(e.target.value)}
+                placeholder="要实现的功能点、涉及模块/文件范围、关键约束、验收要点。支持 Markdown，可自由编辑后切回预览确认。"
+                disabled={submitting}
+                autoFocus
+                style={{ minHeight: 180, resize: 'vertical', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-control)', lineHeight: 'var(--leading-normal)' }}
+              />
             )}
+          </div>
 
-            <div style={{ padding: '14px 20px 18px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 10 }}>
-              {/* 重新梳理：结果不满意时一键重跑，无需关弹窗重开（梳理中禁用） */}
-              {!drafting && briefData && (
-                <button className="btn btn-ghost btn-sm" onClick={handleDraft} disabled={submitting} title="据当前讨论重新梳理需求">
-                  <Icon name="refresh" size={14} />
-                  <span>重新梳理</span>
-                </button>
-              )}
-              <button className="btn" style={{ marginLeft: 'auto' }} onClick={onClose} disabled={submitting}>取消</button>
-              <button className="btn btn-primary" onClick={handleStart} disabled={submitting || drafting || !title.trim() || !brief.trim()}>
-                {submitting ? <Icon name="refresh" size={15} className="spin" /> : <Icon name="zap" size={15} />}
-                <span>{submitting ? '创建中…' : '创建需求并开始编码'}</span>
+          {thinkLog.trim() && (
+            <div style={{ marginTop: 10 }}>
+              <button
+                type="button"
+                onClick={() => setShowThink(v => !v)}
+                style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--text-3)', fontSize: 'var(--text-caption)' }}
+              >
+                <Icon name={showThink ? 'chevDown' : 'chevRight'} size={13} />
+                <span>AI 思考过程</span>
               </button>
+              {showThink && (
+                <div style={{
+                  marginTop: 8,
+                  maxHeight: 200,
+                  overflowY: 'auto',
+                  padding: 12,
+                  background: 'var(--code-bg)',
+                  borderRadius: 'var(--radius)',
+                  border: '1px solid var(--border)',
+                  fontFamily: 'var(--font-mono)',
+                  fontSize: 'var(--text-caption)',
+                  lineHeight: 'var(--leading-relaxed)',
+                  color: 'var(--text-3)',
+                  whiteSpace: 'pre-wrap',
+                  wordBreak: 'break-word',
+                }}>
+                  {thinkLog}
+                </div>
+              )}
             </div>
-          </>
-        )}
-      </div>
-    </div>
+          )}
+
+          <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', display: 'flex', alignItems: 'center', gap: 6, marginTop: 10 }}>
+            <Icon name="layers" size={13} />
+            <span>将自动附带最近会话快照与项目上下文文档作为编码背景</span>
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -1632,26 +1633,6 @@ function Composer({ conv, agents, contextAttachments, onSend, onCompress, onErro
             </div>
           );
         })()}
-        {pending.map(item => (
-          <div key={item.id} className="composer-pending-item">
-            <Icon name={item.mode === 'image' ? 'image' : 'file'} size={15} />
-            <span className="pending-name">{item.file.name}</span>
-            <span className="pending-size">{formatBytes(item.file.size)}</span>
-            <button className="icon-btn" title="移除附件" disabled={busy} onClick={() => removePending(item.id)}>
-              <Icon name="x" size={13} />
-            </button>
-          </div>
-        ))}
-        {substrateRefs.map(it => (
-          <div key={it.id} className="composer-pending-item" title={`引用上下文：${kindLabel(it.source_kind)} · ${it.title || it.id}`}>
-            <Icon name="layers" size={14} style={{ color: 'var(--ember)' }} />
-            <span className="pending-name">{it.title || it.id}</span>
-            <span className="pending-size">{kindLabel(it.source_kind)}</span>
-            <button className="icon-btn" title="移除引用" disabled={busy} onClick={() => setSubstrateRefs(prev => prev.filter(p => p.id !== it.id))}>
-              <Icon name="x" size={13} />
-            </button>
-          </div>
-        ))}
         {wsRefs.length > 0 && (
           <div ref={wsRefMenuRef} style={{ position: 'relative' }}>
             <button
@@ -1660,7 +1641,7 @@ function Composer({ conv, agents, contextAttachments, onSend, onCompress, onErro
               title={`已引用 ${wsRefs.length} 个工作区文件`}
               disabled={busy}
               onClick={() => setShowWsRefMenu(!showWsRefMenu)}
-              style={{ borderColor: 'var(--ember)', color: 'var(--ember)' }}
+              style={{ borderColor: 'var(--ember-border)', color: 'var(--ember-text)' }}
             >
               <Icon name="folder" size={13} />
               <span>引用 {wsRefs.length}</span>
@@ -1694,6 +1675,30 @@ function Composer({ conv, agents, contextAttachments, onSend, onCompress, onErro
           {isG ? '群聊共享上下文' : 'Enter 发送'}
         </div>
       </div>
+      {(pending.length > 0 || substrateRefs.length > 0) && (
+        <div className="composer-pending">
+          {pending.map(item => (
+            <div key={item.id} className="composer-pending-item">
+              <Icon name={item.mode === 'image' ? 'image' : 'file'} size={15} />
+              <span className="pending-name">{item.file.name}</span>
+              <span className="pending-size">{formatBytes(item.file.size)}</span>
+              <button className="icon-btn" title="移除附件" disabled={busy} onClick={() => removePending(item.id)}>
+                <Icon name="x" size={13} />
+              </button>
+            </div>
+          ))}
+          {substrateRefs.map(it => (
+            <div key={it.id} className="composer-pending-item" title={`引用上下文：${kindLabel(it.source_kind)} · ${it.title || it.id}`}>
+              <Icon name="layers" size={14} style={{ color: 'var(--ember)' }} />
+              <span className="pending-name">{it.title || it.id}</span>
+              <span className="pending-size">{kindLabel(it.source_kind)}</span>
+              <button className="icon-btn" title="移除引用" disabled={busy} onClick={() => setSubstrateRefs(prev => prev.filter(p => p.id !== it.id))}>
+                <Icon name="x" size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {quote && (
         <div className="composer-quote" title={`${quote.author}: ${quote.text}`}>
           <Icon name="quote" size={15} />
@@ -1782,7 +1787,7 @@ function Composer({ conv, agents, contextAttachments, onSend, onCompress, onErro
             insertPlainText(e.clipboardData.getData('text/plain'));
           }}
         />
-        <button className="send-btn" disabled={(!text.trim() && pending.length === 0 && wsRefs.length === 0) || busy} onClick={send}>
+        <button className="send-btn" disabled={(!text.trim() && pending.length === 0 && wsRefs.length === 0 && substrateRefs.length === 0) || busy} onClick={send}>
           <Icon name="send" size={18} />
         </button>
       </div>
@@ -1818,102 +1823,105 @@ function NewGroupModal({ agents, projects, onClose, onCreate }: {
   }, [projOpen]);
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 200 }}>
-      <div style={{ width: 440, background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center' }}>
-          <div>
-            <div className="eyebrow" style={{ fontSize: 'var(--text-section)' }}><span className="cn">新建群聊</span></div>
-            <div style={{ fontSize: 'var(--text-control)', color: 'var(--text-3)', marginTop: 4 }}>拉多个 Agent 进入群聊，共享上下文协同讨论需求</div>
-          </div>
-          <button className="icon-btn" style={{ marginLeft: 'auto' }} onClick={onClose}><Icon name="x" size={18} /></button>
-        </div>
-        <div style={{ padding: '16px 20px' }}>
-          <div className="field" style={{ marginBottom: 14 }}>
-            <label>群聊名称</label>
-            <input value={name} onChange={e => setName(e.target.value)} placeholder="例如：Vocant · 导出性能优化" />
-          </div>
-          <div className="field" style={{ marginBottom: 14 }}>
-            <label>绑定项目（可选）</label>
-            <div style={{ position: 'relative' }} ref={projRef}>
-              <div
-                className="proj-select"
-                style={{ padding: '8px 12px', borderRadius: 10 }}
-                onClick={() => setProjOpen(o => !o)}
-              >
-                {selectedProject ? (
-                  <>
-                    <div className="proj-logo" style={{ background: 'var(--ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>
-                      {selectedProject.name[0]}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="proj-name" style={{ fontSize: 'var(--text-control)' }}>{selectedProject.name}</div>
-                      <div className="proj-meta">{selectedProject.description || selectedProject.slug}</div>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ flex: 1, fontSize: 'var(--text-control)', color: 'var(--text-3)' }}>不绑定项目（通用群聊）</div>
-                )}
-                <Icon name="chevDown" size={15} style={{ color: 'var(--text-3)', transition: 'transform .15s', transform: projOpen ? 'rotate(180deg)' : 'none', flexShrink: 0 }} />
-              </div>
-              {projOpen && (
-                <div className="mention-pop" style={{ left: 0, right: 0, top: 'calc(100% + 5px)', bottom: 'auto', width: '100%', maxHeight: 200, overflowY: 'auto', zIndex: 300 }}>
-                  <div
-                    className="mention-row"
-                    onClick={() => { setProjectId(''); setProjOpen(false); }}
-                  >
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="nm">不绑定项目</div>
-                      <div className="rl">通用群聊，无项目上下文</div>
-                    </div>
-                    {!projectId && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
-                  </div>
-                  {projects.map(p => (
-                    <div
-                      key={p.id}
-                      className="mention-row"
-                      onClick={() => { setProjectId(p.id); setProjOpen(false); }}
-                    >
-                      <div className="proj-logo" style={{ background: 'var(--ember)', width: 26, height: 26, fontSize: 'var(--text-caption)', borderRadius: 7, flexShrink: 0 }}>
-                        {p.name[0]}
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="nm">{p.name}</div>
-                        <div className="rl">{p.description || p.slug}</div>
-                      </div>
-                      {projectId === p.id && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            {projectId && (
-              <div style={{ fontSize: 'var(--text-label)', color: 'var(--ember)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Icon name="zap" size={11} />
-                claude.md / agents.md 将自动注入每次对话上下文
-              </div>
-            )}
-          </div>
-          <div className="field"><label>选择 Agent（{sel.length}）</label></div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8, maxHeight: 240, overflowY: 'auto' }}>
-            {chatAgents.map(a => (
-              <div key={a.id} className="mention-row"
-                style={{ border: '1px solid ' + (sel.includes(a.id) ? 'var(--ember)' : 'transparent'), background: sel.includes(a.id) ? 'var(--ember-tint)' : 'transparent' }}
-                onClick={() => toggle(a.id)}>
-                <Avatar agent={a} size={34} />
-                <div style={{ flex: 1 }}><div className="nm">{a.name}</div><div className="rl">{a.role}</div></div>
-                {sel.includes(a.id) && <Icon name="check" size={14} style={{ color: 'var(--ember)' }} />}
-              </div>
-            ))}
+    <Modal
+      title={
+        <div>
+          <div style={{ fontSize: 'var(--text-section)', fontWeight: 700 }}>新建群聊</div>
+          <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontWeight: 400, marginTop: 2 }}>
+            拉多个 Agent 进入群聊，共享上下文协同讨论需求
           </div>
         </div>
-        <div style={{ padding: '14px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+      }
+      icon="users"
+      width={460}
+      onClose={onClose}
+      footer={
+        <>
           <button className="btn" onClick={onClose}>取消</button>
           <button className="btn btn-primary" disabled={sel.length < 2 || !name.trim()} onClick={() => onCreate(name, sel, projectId || null)}>
             <Icon name="plus" size={15} />创建群聊
           </button>
-        </div>
+        </>
+      }
+    >
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>群聊名称</label>
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="例如：Vocant · 导出性能优化" />
       </div>
-    </div>
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>绑定项目（可选）</label>
+        <div style={{ position: 'relative' }} ref={projRef}>
+          <div
+            className="proj-select"
+            style={{ padding: '8px 12px', borderRadius: 10 }}
+            onClick={() => setProjOpen(o => !o)}
+          >
+            {selectedProject ? (
+              <>
+                <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>
+                  {selectedProject.name[0]}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="proj-name" style={{ fontSize: 'var(--text-control)' }}>{selectedProject.name}</div>
+                  <div className="proj-meta">{selectedProject.description || selectedProject.slug}</div>
+                </div>
+              </>
+            ) : (
+              <div style={{ flex: 1, fontSize: 'var(--text-control)', color: 'var(--text-3)' }}>不绑定项目（通用群聊）</div>
+            )}
+            <Icon name="chevDown" size={15} style={{ color: 'var(--text-3)', transition: 'transform .15s', transform: projOpen ? 'rotate(180deg)' : 'none', flexShrink: 0 }} />
+          </div>
+          {projOpen && (
+            <div className="mention-pop" style={{ left: 0, right: 0, top: 'calc(100% + 5px)', bottom: 'auto', width: '100%', maxHeight: 200, overflowY: 'auto', zIndex: 300 }}>
+              <div
+                className="mention-row"
+                onClick={() => { setProjectId(''); setProjOpen(false); }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="nm">不绑定项目</div>
+                  <div className="rl">通用群聊，无项目上下文</div>
+                </div>
+                {!projectId && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
+              </div>
+              {projects.map(p => (
+                <div
+                  key={p.id}
+                  className="mention-row"
+                  onClick={() => { setProjectId(p.id); setProjOpen(false); }}
+                >
+                  <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 26, height: 26, fontSize: 'var(--text-caption)', borderRadius: 7, flexShrink: 0 }}>
+                    {p.name[0]}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="nm">{p.name}</div>
+                    <div className="rl">{p.description || p.slug}</div>
+                  </div>
+                  {projectId === p.id && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        {projectId && (
+          <div style={{ fontSize: 'var(--text-label)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', gap: 4 }}>
+            <Icon name="zap" size={11} />
+            claude.md / agents.md 将自动注入每次对话上下文
+          </div>
+        )}
+      </div>
+      <div className="field"><label>选择 Agent（{sel.length}）</label></div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 8, maxHeight: 240, overflowY: 'auto' }}>
+        {chatAgents.map(a => (
+          <div key={a.id} className="mention-row"
+            style={{ border: '1px solid ' + (sel.includes(a.id) ? 'var(--ember)' : 'transparent'), background: sel.includes(a.id) ? 'var(--ember-tint)' : 'transparent' }}
+            onClick={() => toggle(a.id)}>
+            <Avatar agent={a} size={34} />
+            <div style={{ flex: 1 }}><div className="nm">{a.name}</div><div className="rl">{a.role}</div></div>
+            {sel.includes(a.id) && <Icon name="check" size={14} style={{ color: 'var(--ember)' }} />}
+          </div>
+        ))}
+      </div>
+    </Modal>
   );
 }
 
@@ -1940,90 +1948,92 @@ function EditGroupModal({ conversation, projects, onClose, onSave }: {
   }, [projOpen]);
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 200 }}>
-      <div style={{ width: 440, background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center' }}>
-          <div>
-            <div className="eyebrow" style={{ fontSize: 'var(--text-section)' }}><span className="cn">编辑会议室</span></div>
-            <div style={{ fontSize: 'var(--text-control)', color: 'var(--text-3)', marginTop: 4 }}>修改群名称和项目绑定信息</div>
-          </div>
-          <button className="icon-btn" style={{ marginLeft: 'auto' }} onClick={onClose}><Icon name="x" size={18} /></button>
-        </div>
-        <div style={{ padding: '16px 20px' }}>
-          <div className="field" style={{ marginBottom: 14 }}>
-            <label>群聊名称</label>
-            <input value={name} onChange={e => setName(e.target.value)} placeholder="例如：Vocant · 导出性能优化" />
-          </div>
-          <div className="field" style={{ marginBottom: 14 }}>
-            <label>绑定项目（可选）</label>
-            <div style={{ position: 'relative' }} ref={projRef}>
-              <div
-                className="proj-select"
-                style={{ padding: '8px 12px', borderRadius: 10 }}
-                onClick={() => setProjOpen(o => !o)}
-              >
-                {selectedProject ? (
-                  <>
-                    <div className="proj-logo" style={{ background: 'var(--ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>
-                      {selectedProject.name[0]}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="proj-name" style={{ fontSize: 'var(--text-control)' }}>{selectedProject.name}</div>
-                      <div className="proj-meta">{selectedProject.description || selectedProject.slug}</div>
-                    </div>
-                  </>
-                ) : (
-                  <div style={{ flex: 1, fontSize: 'var(--text-control)', color: 'var(--text-3)' }}>不绑定项目（通用群聊）</div>
-                )}
-                <Icon name="chevDown" size={15} style={{ color: 'var(--text-3)', transition: 'transform .15s', transform: projOpen ? 'rotate(180deg)' : 'none', flexShrink: 0 }} />
-              </div>
-              {projOpen && (
-                <div className="mention-pop" style={{ left: 0, right: 0, top: 'calc(100% + 5px)', bottom: 'auto', width: '100%', maxHeight: 200, overflowY: 'auto', zIndex: 300 }}>
-                  <div
-                    className="mention-row"
-                    onClick={() => { setProjectId(''); setProjOpen(false); }}
-                  >
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="nm">不绑定项目</div>
-                      <div className="rl">通用群聊，无项目上下文</div>
-                    </div>
-                    {!projectId && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
-                  </div>
-                  {projects.map(p => (
-                    <div
-                      key={p.id}
-                      className="mention-row"
-                      onClick={() => { setProjectId(p.id); setProjOpen(false); }}
-                    >
-                      <div className="proj-logo" style={{ background: 'var(--ember)', width: 26, height: 26, fontSize: 'var(--text-caption)', borderRadius: 7, flexShrink: 0 }}>
-                        {p.name[0]}
-                      </div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div className="nm">{p.name}</div>
-                        <div className="rl">{p.description || p.slug}</div>
-                      </div>
-                      {projectId === p.id && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-            {conversation.project_id !== (projectId || null) && (
-              <div style={{ fontSize: 'var(--text-label)', color: 'var(--amber)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Icon name="alert" size={11} />
-                修改项目绑定会清空已固定的项目上下文文件
-              </div>
-            )}
+    <Modal
+      title={
+        <div>
+          <div style={{ fontSize: 'var(--text-section)', fontWeight: 700 }}>编辑会议室</div>
+          <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontWeight: 400, marginTop: 2 }}>
+            修改群名称和项目绑定信息
           </div>
         </div>
-        <div style={{ padding: '14px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+      }
+      icon="edit"
+      width={460}
+      onClose={onClose}
+      footer={
+        <>
           <button className="btn" onClick={onClose}>取消</button>
           <button className="btn btn-primary" disabled={!name.trim() || !dirty} onClick={() => onSave(conversation.id, name, projectId || null)}>
             <Icon name="check" size={15} />保存
           </button>
-        </div>
+        </>
+      }
+    >
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>群聊名称</label>
+        <input value={name} onChange={e => setName(e.target.value)} placeholder="例如：Vocant · 导出性能优化" />
       </div>
-    </div>
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>绑定项目（可选）</label>
+        <div style={{ position: 'relative' }} ref={projRef}>
+          <div
+            className="proj-select"
+            style={{ padding: '8px 12px', borderRadius: 10 }}
+            onClick={() => setProjOpen(o => !o)}
+          >
+            {selectedProject ? (
+              <>
+                <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>
+                  {selectedProject.name[0]}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="proj-name" style={{ fontSize: 'var(--text-control)' }}>{selectedProject.name}</div>
+                  <div className="proj-meta">{selectedProject.description || selectedProject.slug}</div>
+                </div>
+              </>
+            ) : (
+              <div style={{ flex: 1, fontSize: 'var(--text-control)', color: 'var(--text-3)' }}>不绑定项目（通用群聊）</div>
+            )}
+            <Icon name="chevDown" size={15} style={{ color: 'var(--text-3)', transition: 'transform .15s', transform: projOpen ? 'rotate(180deg)' : 'none', flexShrink: 0 }} />
+          </div>
+          {projOpen && (
+            <div className="mention-pop" style={{ left: 0, right: 0, top: 'calc(100% + 5px)', bottom: 'auto', width: '100%', maxHeight: 200, overflowY: 'auto', zIndex: 300 }}>
+              <div
+                className="mention-row"
+                onClick={() => { setProjectId(''); setProjOpen(false); }}
+              >
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="nm">不绑定项目</div>
+                  <div className="rl">通用群聊，无项目上下文</div>
+                </div>
+                {!projectId && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
+              </div>
+              {projects.map(p => (
+                <div
+                  key={p.id}
+                  className="mention-row"
+                  onClick={() => { setProjectId(p.id); setProjOpen(false); }}
+                >
+                  <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 26, height: 26, fontSize: 'var(--text-caption)', borderRadius: 7, flexShrink: 0 }}>
+                    {p.name[0]}
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div className="nm">{p.name}</div>
+                    <div className="rl">{p.description || p.slug}</div>
+                  </div>
+                  {projectId === p.id && <Icon name="check" size={13} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        {conversation.project_id !== (projectId || null) && (
+          <Callout tone="warn" style={{ marginTop: 8 }}>
+            修改项目绑定会清空已固定的项目上下文文件
+          </Callout>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -2053,7 +2063,7 @@ function ArchiveMessageRow({ m, agents, isGroup, projectId, highlight }: {
       {m.is_me
         ? <MeAvatar size={36} />
         : m.is_innate
-          ? <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={20} /></div>
+          ? <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }} title="Innate 知识库"><Icon name="brain" size={20} /></div>
           : liveAgent
             ? <Avatar agent={liveAgent} size={36} />
             : <div className="av" style={{ width: 36, height: 36, background: m.author_color || 'var(--bg-3)', color: 'var(--text)', fontSize: 'var(--text-body)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{m.author.slice(0, 1)}</div>}
@@ -2159,23 +2169,28 @@ function ArchiveBrowser({ agents, projects, onClose }: {
   const isGroupMeta = (selectedMeta?.conv_type ?? 'group') === 'group';
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 240 }}>
-      <div style={{ background: 'var(--bg-1)', border: '1px solid var(--border-strong)', borderRadius: 14, width: expanded ? '100%' : 'min(1180px, 94vw)', height: expanded ? '100%' : 'min(820px, 92vh)', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: 'var(--shadow-lg)', transition: 'width .16s, height .16s' }} onClick={e => e.stopPropagation()}>
-        <div className="panel-head" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '13px 16px', borderBottom: '1px solid var(--border)' }}>
-          <Icon name="inbox" size={18} style={{ color: 'var(--ember)' }} />
-          <div style={{ flex: 1 }}>
+    <>
+      <Modal
+        title={
+          <div>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-section)', fontWeight: 700 }}>归档区</div>
-            <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>READ-ONLY · 只读快照检索与回顾</div>
+            <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontWeight: 400 }}>READ-ONLY · 只读快照检索与回顾</div>
           </div>
+        }
+        icon="inbox"
+        width={expanded ? '100%' : 'min(1180px, 94vw)'}
+        noBodyPadding
+        onClose={onClose}
+        headerExtra={
           <button className="icon-btn" title={expanded ? '还原窗口' : '放大窗口 · 沉浸阅读'} onClick={() => setExpanded(e => !e)}>
             <Icon name={expanded ? 'minimize' : 'maximize'} size={16} />
           </button>
-          <button className="icon-btn" title="关闭" onClick={onClose}><Icon name="x" size={16} /></button>
-        </div>
-        {err && <div style={{ padding: '6px 16px', color: 'var(--red)', fontSize: 'var(--text-label)' }}>{err}</div>}
-        <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        }
+      >
+        {err && <Callout tone="error" style={{ margin: '10px 14px 0' }}>{err}</Callout>}
+        <div style={{ flex: 1, display: 'flex', minHeight: 0, height: expanded ? 'calc(100vh - 110px)' : 'min(740px, 76vh)' }}>
           {/* 左：检索 + 列表 */}
-          <div style={{ width: 320, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--bg-1)' }}>
+          <div style={{ width: 300, flexShrink: 0, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', minHeight: 0, background: 'var(--bg-1)' }}>
             <div style={{ padding: 12 }}>
               <div className="search">
                 <Icon name="search" size={15} />
@@ -2184,7 +2199,7 @@ function ArchiveBrowser({ agents, projects, onClose }: {
             </div>
             <div className="scroll" style={{ flex: 1, overflowY: 'auto', padding: '0 8px 10px' }}>
               {rows.length === 0 ? (
-                <div className="empty" style={{ padding: '28px 12px', textAlign: 'center', color: 'var(--text-3)', fontSize: 'var(--text-label)' }}>
+                <div className="empty-compact" style={{ padding: '28px 12px', textAlign: 'center' }}>
                   {searching ? '没有匹配的归档' : '暂无归档对话'}
                 </div>
               ) : rows.map(s => (
@@ -2201,7 +2216,7 @@ function ArchiveBrowser({ agents, projects, onClose }: {
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', fontSize: 'var(--text-caption)', color: 'var(--text-3)' }}>
                     <span className="chip" style={{ padding: '0 6px', fontSize: 'var(--text-micro)' }}>{s.conv_type === 'group' ? '群聊' : '单聊'}</span>
-                    {projectName(s) && <span style={{ color: 'var(--ember)', display: 'inline-flex', alignItems: 'center', gap: 2 }}><Icon name="folder" size={9} />{projectName(s)}</span>}
+                    {projectName(s) && <span style={{ color: 'var(--ember-text)', display: 'inline-flex', alignItems: 'center', gap: 2 }}><Icon name="folder" size={9} />{projectName(s)}</span>}
                     <span style={{ marginLeft: 'auto', fontFamily: 'var(--font-mono)' }}>{fmtListTime(s.archived_at)}</span>
                   </div>
                   {searching && typeof s.match_count === 'number' && (
@@ -2221,7 +2236,7 @@ function ArchiveBrowser({ agents, projects, onClose }: {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 16px', borderBottom: '1px solid var(--border)' }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <Icon name="key" size={13} style={{ color: 'var(--text-3)' }} />
+                      <Icon name="lock" size={13} style={{ color: 'var(--text-3)' }} />
                       <span style={{ fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selectedMeta.title}</span>
                       <span className="chip" style={{ padding: '0 6px', fontSize: 'var(--text-micro)' }}>只读</span>
                     </div>
@@ -2249,33 +2264,17 @@ function ArchiveBrowser({ agents, projects, onClose }: {
             )}
           </div>
         </div>
-      </div>
+      </Modal>
       {confirmDelete && (
-        <ConfirmModal
-          zIndex={260}
-          msg={`确认彻底删除归档「${confirmDelete.title}」（${confirmDelete.message_count} 条）？删除后该归档快照不可恢复。`}
-          okLabel="彻底删除"
-          onOk={() => removeArchive(confirmDelete.id)}
+        <ConfirmDialog
+          title="彻底删除归档"
+          message={`确认彻底删除归档「${confirmDelete.title}」（${confirmDelete.message_count} 条）？删除后该归档快照不可恢复。`}
+          confirmLabel="彻底删除"
+          onConfirm={() => removeArchive(confirmDelete.id)}
           onCancel={() => setConfirmDelete(null)}
         />
       )}
-    </div>
-  );
-}
-
-function ConfirmModal({ msg, okLabel, onOk, onCancel, zIndex = 220 }: {
-  msg: string; okLabel: string; onOk: () => void; onCancel: () => void; zIndex?: number;
-}) {
-  return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex }}>
-      <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '22px 24px', width: 380, boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-        <p style={{ margin: '0 0 20px', fontSize: 'var(--text-body)', lineHeight: 'var(--leading-relaxed)' }}>{msg}</p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button className="btn" onClick={onCancel}>取消</button>
-          <button className="btn btn-danger" onClick={onOk}>{okLabel}</button>
-        </div>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -2318,6 +2317,7 @@ export default function ConversationsPage() {
   const [confirmDissolve,setConfirmDissolve]= useState<string | null>(null);
   const [confirmArchive, setConfirmArchive] = useState<string | null>(null);
   const [showArchive,    setShowArchive]    = useState(false);
+  const [scrollPos,      setScrollPos]      = useState({ scrollable: false, atTop: true, atBottom: true });
   const [memberError,    setMemberError]    = useState('');
   const [sending,        setSending]        = useState(false);
   // 任务活动态：驱动「正在思考」气泡 + 顶部状态条；running 常驻，done/error 短暂闪现后自动清除。
@@ -2576,17 +2576,17 @@ export default function ConversationsPage() {
     };
   }, [loadConvs, loadMsgs, flashActivity, flushThink]); // stable callbacks — this effect runs once
 
-  // 6. Close panels when clicking outside the header actions area.
+  // 6. Close header popovers when clicking outside (showContext is a docked drawer, closed explicitly).
   useEffect(() => {
-    if (!showMembers && !showContext && !showSearch && !showHeadMore) return;
+    if (!showMembers && !showSearch && !showHeadMore) return;
     const close = (e: PointerEvent) => {
       if (!(e.target instanceof Node)) return;
       if (headerActionsRef.current?.contains(e.target)) return;
-      setShowMembers(false); setShowContext(false); setShowSearch(false); setShowHeadMore(false); setMemberError('');
+      setShowMembers(false); setShowSearch(false); setShowHeadMore(false); setMemberError('');
     };
     document.addEventListener('pointerdown', close);
     return () => document.removeEventListener('pointerdown', close);
-  }, [showMembers, showContext, showSearch, showHeadMore]);
+  }, [showMembers, showSearch, showHeadMore]);
 
   useEffect(() => {
     if (!bubbleMenu) return;
@@ -2694,8 +2694,12 @@ export default function ConversationsPage() {
     visRafRef.current = null;
     const sc = scrollRef.current;
     if (!sc) return;
-    // 顺带更新「是否贴底」：滚动回调驱动，供流式自动跟随判定（上滚看历史时不跟随）。
-    atBottomRef.current = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
+    // 顺带更新「是否贴底」与滚动按钮显隐状态：滚动回调驱动。
+    const scrollable = sc.scrollHeight - sc.clientHeight > 140;
+    const atTop = sc.scrollTop < 80;
+    const atBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 120;
+    atBottomRef.current = atBottom;
+    setScrollPos(prev => (prev.scrollable === scrollable && prev.atTop === atTop && prev.atBottom === atBottom ? prev : { scrollable, atTop, atBottom }));
     const scRect = sc.getBoundingClientRect();
     const msgs = msgsRef.current;
     let current: string | null = null;  // 跨越视口顶边的那条消息 = 当前正在看的气泡
@@ -2927,7 +2931,7 @@ export default function ConversationsPage() {
         return true;
       }
 
-      const shouldStartTask = text.trim().length > 0 || contextRefs.length > 0 || attachments.length > 0 || stagedWsRefs.length > 0;
+      const shouldStartTask = text.trim().length > 0 || contextRefs.length > 0 || attachments.length > 0 || stagedWsRefs.length > 0 || substrateRefs.length > 0;
       if (shouldStartTask) {
         const directAgentIds = conv.conv_type === 'direct'
           ? conv.members.filter(id => {
@@ -3090,10 +3094,12 @@ export default function ConversationsPage() {
               : (() => { const a = agentMap[conv.members[0]]; return a ? <Avatar agent={a} size={38} status={conv.unread > 0 ? 'online' : undefined} /> : null; })()}
             <div className="chat-head-info">
               <div className="chat-head-title">
-                {conv.conv_type === 'group' ? conv.name : agentMap[conv.members[0]]?.name ?? 'Agent'}
-                {conv.conv_type === 'group' && <span className="chip" style={{ padding: '1px 7px', fontSize: 'var(--text-micro)' }}>{conv.members.length} 成员</span>}
+                <span className="chat-head-title-text">
+                  {conv.conv_type === 'group' ? conv.name : agentMap[conv.members[0]]?.name ?? 'Agent'}
+                </span>
+                {conv.conv_type === 'group' && <span className="chip" style={{ padding: '1px 7px', fontSize: 'var(--text-micro)', flexShrink: 0 }}>{conv.members.length} 成员</span>}
                 {conv.conv_type === 'group' && conv.project_id && (
-                  <span className="chip" style={{ padding: '1px 7px', fontSize: 'var(--text-micro)', background: 'var(--ember-tint)', color: 'var(--ember)', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                  <span className="chip ember" style={{ padding: '1px 7px', fontSize: 'var(--text-micro)', flexShrink: 0 }}>
                     <Icon name="folder" size={9} />
                     {projects.find(p => p.id === conv.project_id)?.name ?? '项目'}
                   </span>
@@ -3103,19 +3109,19 @@ export default function ConversationsPage() {
             </div>
             <div className="chat-head-actions" ref={headerActionsRef} style={{ position: 'relative' }}>
               {conv.conv_type === 'group' && (
-                <button className="member-stack" title="群成员列表" onClick={() => { setShowMembers(v => !v); setShowContext(false); setShowSearch(false); setShowHeadMore(false); }}
+                <button className="member-stack" title="群成员列表" onClick={() => { setShowMembers(v => !v); setShowSearch(false); setShowHeadMore(false); }}
                   style={{ background: 'transparent', border: 0, padding: '0 4px', cursor: 'pointer' }}>
                   {convMembers.slice(0, 4).map(a => <Avatar key={a.id} agent={a} size={24} />)}
                 </button>
               )}
               {conv.conv_type === 'group' && <div className="chat-head-sep" />}
-              <button className={`icon-btn${showContext ? ' on' : ''}`} title="会议室上下文与附件" onClick={() => { setShowContext(v => !v); setShowMembers(false); setShowSearch(false); setShowHeadMore(false); }}>
+              <button className={`icon-btn${showContext ? ' on' : ''}`} title="会议室上下文与附件抽屉" onClick={() => { setShowContext(v => !v); setShowMembers(false); setShowSearch(false); setShowHeadMore(false); }}>
                 <Icon name="layers" size={18} />
               </button>
-              <button className={`icon-btn${showSearch ? ' on' : ''}`} title="搜索会议室" onClick={() => { setShowSearch(v => !v); setShowMembers(false); setShowContext(false); setShowHeadMore(false); }}>
+              <button className={`icon-btn${showSearch ? ' on' : ''}`} title="搜索会议室" onClick={() => { setShowSearch(v => !v); setShowMembers(false); setShowHeadMore(false); }}>
                 <Icon name="search" size={18} />
               </button>
-              <button className={`icon-btn${showHeadMore ? ' on' : ''}`} title="更多操作" onClick={() => { setShowHeadMore(v => !v); setShowMembers(false); setShowContext(false); setShowSearch(false); }}>
+              <button className={`icon-btn${showHeadMore ? ' on' : ''}`} title="更多操作" onClick={() => { setShowHeadMore(v => !v); setShowMembers(false); setShowSearch(false); }}>
                 <Icon name="dots" size={18} />
               </button>
 
@@ -3193,198 +3199,6 @@ export default function ConversationsPage() {
                 </div>
               )}
 
-              {/* Context panel */}
-              {showContext && (
-                <div className="mention-pop" style={{ right: 0, left: 'auto', top: 38, bottom: 'auto', width: 360, maxHeight: 560, overflowY: 'auto' }}>
-                  <div className="mention-pop-label">会议室上下文与附件</div>
-                  <div style={{ padding: '7px 8px 4px' }}>
-                    <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', lineHeight: 'var(--leading-relaxed)', marginBottom: 8 }}>
-                      共 {visibleMsgCount} 条消息 ·
-                      已排除 {msgs.filter(m => !m.id.startsWith('typing-') && m.excluded_from_context).length} 条 ·
-                      上下文块 {contextBlocks.length} 个
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-label)' }}>
-                      <span style={{ color: 'var(--text-3)', whiteSpace: 'nowrap' }}>窗口大小</span>
-                      <input
-                        type="range" min={5} max={50} step={5} value={windowSize}
-                        onChange={e => setWindowSize(Number(e.target.value))}
-                        style={{ flex: 1, accentColor: 'var(--ember)' }}
-                      />
-                      <span style={{ color: 'var(--ember)', fontFamily: 'var(--font-mono)', minWidth: 28, textAlign: 'right' }}>{windowSize}</span>
-                    </div>
-                    <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', marginTop: 3 }}>
-                      发送时取最近 {windowSize} 条（排除标记的消息）
-                    </div>
-                  </div>
-                  <div style={{ height: 1, background: 'var(--border)', margin: '4px 0' }} />
-                  {contextBlocks.slice(-8).reverse().map(({ block: b, messageId }, i) => (
-                    <div
-                      key={`${messageId}-${i}`}
-                      className="mention-row"
-                      title="定位到这条会议室内容"
-                      onClick={() => {
-                        jumpToMessage(messageId);
-                        setShowContext(false);
-                      }}
-                    >
-                      <div className="cfg-logo" style={{ width: 30, height: 30, background: b.t === 'image' ? 'var(--blue)' : b.t === 'file' ? 'var(--amber)' : 'var(--ember)' }}>
-                        <Icon name={b.t === 'image' ? 'image' : b.t === 'file' ? 'file' : b.t === 'code' ? 'code' : 'zap'} size={15} />
-                      </div>
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div className="nm">{b.t === 'file' ? b.name : b.t === 'image' ? b.label : b.t === 'code' ? `${b.lang} 代码片段` : b.title}</div>
-                        <div className="rl">{b.t === 'file' || b.t === 'image' ? b.meta : b.t === 'artifact' ? b.kind : '可引用上下文'}</div>
-                      </div>
-                      {(b.t === 'file' || b.t === 'image') && b.id && (
-                        <button
-                          className="icon-btn"
-                          title="用本机默认程序打开"
-                          style={{ width: 26, height: 26, flex: 'none' }}
-                          onClick={e => {
-                            e.stopPropagation();
-                            openAttachment(b.id!).catch(err => setLoadError(String(err)));
-                          }}
-                        >
-                          <Icon name="external" size={13} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  {contextBlocks.length === 0 && !conv?.project_id && (
-                    <div className="empty-compact" style={{ padding: '10px 8px' }}>暂无附件或上下文块</div>
-                  )}
-
-                  {/* Workspace (.autoforge) section */}
-                  {conv?.project_id && (() => {
-                    const q = fileQuery.trim().toLowerCase();
-                    const matchFile = (name: string, path: string) =>
-                      !q || name.toLowerCase().includes(q) || path.toLowerCase().includes(q);
-                    const wsInTab = workspaceFiles.filter(f => f.subfolder === workspaceTab);
-                    const wsShown = wsInTab.filter(f => matchFile(f.name, f.rel_path));
-                    const projShown = projectFiles.filter(f => matchFile(f.name, f.rel_path));
-                    return (
-                    <>
-                      <div style={{ height: 1, background: 'var(--border)', margin: '6px 0 2px' }} />
-                      <div className="chat-search-box" style={{ height: 30, margin: '4px 4px 6px' }}>
-                        <Icon name="search" size={13} />
-                        <input
-                          value={fileQuery}
-                          onChange={e => setFileQuery(e.target.value)}
-                          placeholder="检索工作区/只读文件名或路径"
-                          style={{ fontSize: 'var(--text-caption)' }}
-                        />
-                        {fileQuery && (
-                          <button className="icon-btn" title="清空检索" style={{ width: 20, height: 20, flex: 'none' }}
-                            onClick={() => setFileQuery('')}>
-                            <Icon name="x" size={12} />
-                          </button>
-                        )}
-                      </div>
-                      <div className="mention-pop-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Icon name="folder" size={12} style={{ color: 'var(--ember)' }} />
-                        工作区文件
-                        <div style={{ marginLeft: 'auto', display: 'flex', gap: 4 }}>
-                          {(['docs', 'specs', 'deliverables'] as const).map(tab => (
-                            <button key={tab} onClick={() => setWorkspaceTab(tab)}
-                              className="btn btn-sm"
-                              style={{ padding: '1px 8px', fontSize: 'var(--text-micro)', background: workspaceTab === tab ? 'var(--ember)' : undefined, color: workspaceTab === tab ? '#fff' : undefined }}>
-                              {tab}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                      {/* File list：点击即把文件作为附件引用暂存到输入框上方，发送时随消息携带 */}
-                      {wsShown.length === 0 ? (
-                        <div className="empty-compact" style={{ padding: '8px 8px' }}>
-                          {q && wsInTab.length > 0 ? (
-                            <>无匹配「{fileQuery}」的文件</>
-                          ) : (
-                            <>
-                              .autoforge/{workspaceTab}/ 暂无文件
-                              <span style={{ display: 'block', fontSize: 'var(--text-micro)', color: 'var(--text-faint)', marginTop: 3 }}>
-                                让 Agent 创建文档，或直接点击 Artifact 的"存入 {workspaceTab}"按钮
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      ) : (
-                        wsShown.map(f => {
-                          const referenced = wsRefs.some(r => r.path === f.rel_path);
-                          return (
-                          <div key={f.rel_path} className="mention-row" style={{ cursor: 'pointer' }}
-                            title={referenced ? '点击取消引用' : '点击引用到输入框'}
-                            onClick={() => setWsRefs(refs => referenced
-                              ? refs.filter(r => r.path !== f.rel_path)
-                              : [...refs, { path: f.rel_path, name: f.name }])}>
-                            <div className="cfg-logo" style={{ width: 28, height: 28, background: 'var(--ember)', flexShrink: 0 }}>
-                              <Icon name="file" size={13} />
-                            </div>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div className="nm">{f.name}</div>
-                              <div className="rl" style={{ fontSize: 'var(--text-caption)' }}>{f.modified_at} · {(f.size_bytes / 1024).toFixed(1)} KB</div>
-                            </div>
-                            <Icon name={referenced ? 'check' : 'plus'} size={13}
-                              style={{ color: referenced ? 'var(--ember)' : 'var(--text-3)', flexShrink: 0 }} />
-                          </div>
-                        ); })
-                      )}
-                      <div style={{ height: 1, background: 'var(--border)', margin: '4px 0 2px' }} />
-
-                      {/* Project context files (claude.md etc.) */}
-                      <div className="mention-pop-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        <Icon name="zap" size={12} style={{ color: 'var(--ember)' }} />
-                        只读上下文文件
-                      </div>
-                      {projShown.length === 0 && (
-                        <div className="empty-compact" style={{ padding: '6px 8px' }}>
-                          {q && projectFiles.length > 0 ? <>无匹配「{fileQuery}」的文件</> : '项目目录无可引用文件'}
-                        </div>
-                      )}
-                      {projShown.slice(0, 12).map(f => (
-                        <div key={f.rel_path} className="mention-row" style={{ paddingTop: 5, paddingBottom: 5 }}>
-                          <div className="cfg-logo" style={{ width: 26, height: 26, flexShrink: 0,
-                            background: f.is_priority ? 'var(--ember)' : f.pinned ? 'var(--amber)' : 'var(--bg-4)' }}>
-                            <Icon name={f.is_priority ? 'zap' : 'file'} size={12} />
-                          </div>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div className="nm" style={{ fontSize: 'var(--text-control)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                              {f.name}
-                              {f.is_priority && (
-                                <span style={{ fontSize: 'var(--text-micro)', background: 'var(--ember-tint)', color: 'var(--ember)', borderRadius: 4, padding: '0 4px' }}>自动注入</span>
-                              )}
-                            </div>
-                            <div className="rl" style={{ fontSize: 'var(--text-micro)' }}>{f.rel_path}</div>
-                          </div>
-                          {!f.is_priority && (
-                            <button
-                              className="icon-btn"
-                              title={f.pinned ? '从只读上下文移除' : '加入只读上下文'}
-                              style={{ width: 24, height: 24, flex: 'none', color: f.pinned ? 'var(--ember)' : undefined }}
-                              onClick={e => {
-                                e.stopPropagation();
-                                const op = f.pinned
-                                  ? removeConversationProjectContext(active, f.rel_path)
-                                  : addConversationProjectContext(active, f.rel_path);
-                                op.then(() => {
-                                  if (conv?.project_id) {
-                                    listProjectFiles(conv.project_id, active).then(setProjectFiles).catch(() => {});
-                                  }
-                                }).catch(err => setLoadError(String(err)));
-                              }}
-                            >
-                              <Icon name={f.pinned ? 'check' : 'plus'} size={12} />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                      <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', padding: '4px 8px 8px' }}>
-                        只读文件仅注入上下文供参考，可写范围仅限 .autoforge/docs/、.autoforge/specs/ 和 .autoforge/deliverables/
-                      </div>
-                    </>
-                    );
-                  })()}
-                </div>
-              )}
-
               {/* Search panel */}
               {showSearch && (
                 <div className="mention-pop chat-search-pop" style={{ right: 0, left: 'auto', top: 38, bottom: 'auto', width: 360 }}>
@@ -3417,6 +3231,8 @@ export default function ConversationsPage() {
             </div>
           </div>
 
+          <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
           {/* ── Messages ── */}
           <div className="msgs scroll" ref={scrollRef} onScroll={scheduleVisible}>
             {msgs.map((m, i) => (
@@ -3441,7 +3257,7 @@ export default function ConversationsPage() {
               <div key={rid} className="msg rise">
                 {/* 工作中头像：bot 图标 + 向外扩散的 ember 脉冲环，传达「正在锻造」的活感 */}
                 <div style={{ position: 'relative', width: 36, height: 36, flex: 'none' }}>
-                  <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <Icon name="bot" size={20} />
                   </div>
                   <span style={{ position: 'absolute', inset: 0, borderRadius: 13, border: '1.5px solid var(--ember)', animation: 'pulse-ring 1.9s ease-out infinite', pointerEvents: 'none' }} />
@@ -3453,8 +3269,6 @@ export default function ConversationsPage() {
                     <span>正在工作…</span>
                   </div>
                   {(() => {
-                    // 工具动作 + 流式正文拍平成行，只取最后三行；包进带 ember 左轴 + 顶部流光的「控制台」面板，
-                    // 最新一行更亮，营造正在处理的活感（最新内容始终在底部可见）。
                     const lines = [
                       ...t.actions.map(s => ({ mono: true, s })),
                       ...(t.text ? t.text.split('\n').map(s => ({ mono: false, s })) : []),
@@ -3468,7 +3282,6 @@ export default function ConversationsPage() {
                         background: 'var(--bg-2)', borderLeft: '2px solid var(--ember)',
                         borderRadius: '4px 10px 10px 4px', padding: '7px 12px', boxShadow: 'var(--shadow-sm)',
                       }}>
-                        {/* 顶部 ember 流光：表示正在处理 */}
                         <span style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 2, overflow: 'hidden' }}>
                           <span style={{ position: 'absolute', inset: 0, background: 'linear-gradient(90deg, transparent, var(--ember), transparent)', transform: 'translateX(-100%)', animation: 'skel-sweep 1.5s ease-in-out infinite' }} />
                         </span>
@@ -3492,7 +3305,7 @@ export default function ConversationsPage() {
             {/* 任务已启动但尚无 Agent 开始流式（规划阶段）时，仍显示一个等待气泡 */}
             {activity?.phase === 'running' && Object.keys(thinking).length === 0 && (
               <div className="msg rise">
-                <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-soft)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <div className="av" style={{ width: 36, height: 36, background: 'var(--ember-tint-strong)', color: 'var(--ember-text)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                   <Icon name="bot" size={20} />
                 </div>
                 <div className="msg-body">
@@ -3503,27 +3316,33 @@ export default function ConversationsPage() {
             )}
           </div>
 
-          {/* 右下角滚动控制：回到顶部 / 回到底部。0 高度锚点 + 绝对定位悬浮，自动贴在消息区底部之上 */}
-          <div style={{ position: 'relative', height: 0, pointerEvents: 'none' }}>
-            <div style={{ position: 'absolute', right: 16, bottom: 12, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'auto', zIndex: 7 }}>
-              <button
-                className="icon-btn"
-                title="回到顶部"
-                onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
-                style={{ background: 'var(--bg-2)', boxShadow: 'var(--shadow)' }}
-              >
-                <Icon name="arrowUp" size={16} />
-              </button>
-              <button
-                className="icon-btn"
-                title="回到底部"
-                onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })}
-                style={{ background: 'var(--bg-2)', boxShadow: 'var(--shadow)' }}
-              >
-                <Icon name="arrowDown" size={16} />
-              </button>
+          {/* 右下角滚动控制：仅在消息区可滚且离开顶部/底部时显式浮现 */}
+          {scrollPos.scrollable && (!scrollPos.atTop || !scrollPos.atBottom) && (
+            <div style={{ position: 'relative', height: 0, pointerEvents: 'none' }}>
+              <div style={{ position: 'absolute', right: 16, bottom: 14, display: 'flex', flexDirection: 'column', gap: 8, pointerEvents: 'auto', zIndex: 7 }}>
+                {!scrollPos.atTop && (
+                  <button
+                    className="icon-btn"
+                    title="回到顶部"
+                    onClick={() => scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+                    style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow)' }}
+                  >
+                    <Icon name="arrowUp" size={16} />
+                  </button>
+                )}
+                {!scrollPos.atBottom && (
+                  <button
+                    className="icon-btn"
+                    title="回到底部"
+                    onClick={() => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })}
+                    style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', boxShadow: 'var(--shadow)' }}
+                  >
+                    <Icon name="arrowDown" size={16} />
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          )}
 
           {activity && (
             <div className={'chat-activity ' + activity.phase}>
@@ -3532,7 +3351,6 @@ export default function ConversationsPage() {
                 : activity.phase === 'done'
                   ? <Icon name="check" size={13} />
                   : <Icon name="alert" size={13} />}
-              {/* running 阶段实时反映真实进度：有 Agent 流式中 → 协作中；否则仍是调度安排。 */}
               <span>{activity.phase === 'running' && Object.keys(thinking).length > 0 ? '智能体协作生成中…' : activity.label}</span>
             </div>
           )}
@@ -3561,6 +3379,216 @@ export default function ConversationsPage() {
             onRemoveWsRef={(path) => setWsRefs(refs => refs.filter(r => r.path !== path))}
             busy={sending}
           />
+          </div>
+
+          {/* ── Docked Context & Workspace Drawer ── */}
+          {showContext && (
+            <aside className="conv-ctx-drawer">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '12px 14px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+                <Icon name="layers" size={15} style={{ color: 'var(--ember)' }} />
+                <span style={{ fontWeight: 700, fontSize: 'var(--text-control)', flex: 1 }}>上下文与工作区</span>
+                <button className="icon-btn" title="收起抽屉" style={{ width: 26, height: 26 }} onClick={() => setShowContext(false)}>
+                  <Icon name="x" size={14} />
+                </button>
+              </div>
+              <div className="scroll" style={{ flex: 1, overflowY: 'auto', padding: '8px 10px 16px' }}>
+                <div style={{ padding: '4px 6px 8px' }}>
+                  <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', lineHeight: 'var(--leading-relaxed)', marginBottom: 8 }}>
+                    共 {visibleMsgCount} 条消息 ·
+                    已排除 {msgs.filter(m => !m.id.startsWith('typing-') && m.excluded_from_context).length} 条 ·
+                    上下文块 {contextBlocks.length} 个
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-label)' }}>
+                    <span style={{ color: 'var(--text-3)', whiteSpace: 'nowrap' }}>窗口大小</span>
+                    <input
+                      type="range" min={5} max={50} step={5} value={windowSize}
+                      onChange={e => setWindowSize(Number(e.target.value))}
+                      style={{ flex: 1, accentColor: 'var(--ember)' }}
+                    />
+                    <span style={{ color: 'var(--ember-text)', fontFamily: 'var(--font-mono)', minWidth: 28, textAlign: 'right' }}>{windowSize}</span>
+                  </div>
+                  <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', marginTop: 3 }}>
+                    发送时取最近 {windowSize} 条（排除标记的消息）
+                  </div>
+                </div>
+                <div style={{ height: 1, background: 'var(--border)', margin: '4px 0 8px' }} />
+
+                {contextBlocks.length > 0 && (
+                  <>
+                    <div className="mention-pop-label">最近附件与上下文块</div>
+                    {contextBlocks.slice(-8).reverse().map(({ block: b, messageId }, i) => (
+                      <div
+                        key={`${messageId}-${i}`}
+                        className="mention-row"
+                        title="定位到这条会议室内容"
+                        onClick={() => jumpToMessage(messageId)}
+                      >
+                        <div className="cfg-logo" style={{ width: 28, height: 28, background: b.t === 'image' ? 'var(--blue)' : b.t === 'file' ? 'var(--amber)' : 'var(--ember)', color: 'var(--on-ember)' }}>
+                          <Icon name={b.t === 'image' ? 'image' : b.t === 'file' ? 'file' : b.t === 'code' ? 'code' : 'zap'} size={14} />
+                        </div>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div className="nm">{b.t === 'file' ? b.name : b.t === 'image' ? b.label : b.t === 'code' ? `${b.lang} 代码片段` : b.title}</div>
+                          <div className="rl">{b.t === 'file' || b.t === 'image' ? b.meta : b.t === 'artifact' ? b.kind : '可引用上下文'}</div>
+                        </div>
+                        {(b.t === 'file' || b.t === 'image') && b.id && (
+                          <button
+                            className="icon-btn"
+                            title="用本机默认程序打开"
+                            style={{ width: 26, height: 26, flex: 'none' }}
+                            onClick={e => {
+                              e.stopPropagation();
+                              openAttachment(b.id!).catch(err => setLoadError(String(err)));
+                            }}
+                          >
+                            <Icon name="external" size={13} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </>
+                )}
+                {contextBlocks.length === 0 && !conv?.project_id && (
+                  <div className="empty-compact" style={{ padding: '10px 8px' }}>暂无附件或上下文块</div>
+                )}
+
+                {conv?.project_id && (() => {
+                  const q = fileQuery.trim().toLowerCase();
+                  const matchFile = (name: string, path: string) =>
+                    !q || name.toLowerCase().includes(q) || path.toLowerCase().includes(q);
+                  const wsInTab = workspaceFiles.filter(f => f.subfolder === workspaceTab);
+                  const wsShown = wsInTab.filter(f => matchFile(f.name, f.rel_path));
+                  const projShown = projectFiles.filter(f => matchFile(f.name, f.rel_path));
+                  return (
+                    <>
+                      <div style={{ height: 1, background: 'var(--border)', margin: '8px 0 8px' }} />
+                      <div className="search" style={{ marginBottom: 8 }}>
+                        <Icon name="search" size={13} />
+                        <input
+                          value={fileQuery}
+                          onChange={e => setFileQuery(e.target.value)}
+                          placeholder="检索工作区/只读文件…"
+                          style={{ fontSize: 'var(--text-caption)' }}
+                        />
+                        {fileQuery && (
+                          <button className="icon-btn" title="清空检索" style={{ width: 20, height: 20, flex: 'none' }}
+                            onClick={() => setFileQuery('')}>
+                            <Icon name="x" size={12} />
+                          </button>
+                        )}
+                      </div>
+                      <div className="mention-pop-label" style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 6 }}>
+                        <Icon name="folder" size={12} style={{ color: 'var(--ember)' }} />
+                        <span>工作区文件</span>
+                      </div>
+                      <div className="seg" style={{ width: '100%', marginBottom: 8 }}>
+                        {(['docs', 'specs', 'deliverables'] as const).map(tab => (
+                          <button
+                            key={tab}
+                            type="button"
+                            className={workspaceTab === tab ? 'on' : ''}
+                            style={{ flex: 1, padding: '4px 6px', fontSize: 'var(--text-caption)' }}
+                            onClick={() => setWorkspaceTab(tab)}
+                          >
+                            {tab}
+                          </button>
+                        ))}
+                      </div>
+                      {wsShown.length === 0 ? (
+                        <div className="empty-compact" style={{ padding: '8px 6px' }}>
+                          {q && wsInTab.length > 0 ? (
+                            <>无匹配「{fileQuery}」的文件</>
+                          ) : (
+                            <>
+                              .autoforge/{workspaceTab}/ 暂无文件
+                              <span style={{ display: 'block', fontSize: 'var(--text-micro)', color: 'var(--text-faint)', marginTop: 3 }}>
+                                让 Agent 创建文档，或点击 Artifact 的「存入 {workspaceTab}」
+                              </span>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        wsShown.map(f => {
+                          const referenced = wsRefs.some(r => r.path === f.rel_path);
+                          return (
+                            <div key={f.rel_path} className="mention-row" style={{ cursor: 'pointer' }}
+                              title={referenced ? '点击取消引用' : '点击引用到输入框'}
+                              onClick={() => setWsRefs(refs => referenced
+                                ? refs.filter(r => r.path !== f.rel_path)
+                                : [...refs, { path: f.rel_path, name: f.name }])}>
+                              <div className="cfg-logo" style={{ width: 26, height: 26, background: 'var(--ember-tint)', color: 'var(--ember-text)', flexShrink: 0 }}>
+                                <Icon name="file" size={13} />
+                              </div>
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="nm">{f.name}</div>
+                                <div className="rl" style={{ fontSize: 'var(--text-caption)' }}>{f.modified_at} · {(f.size_bytes / 1024).toFixed(1)} KB</div>
+                              </div>
+                              <Icon name={referenced ? 'check' : 'plus'} size={13}
+                                style={{ color: referenced ? 'var(--ember-text)' : 'var(--text-3)', flexShrink: 0 }} />
+                            </div>
+                          );
+                        })
+                      )}
+                      <div style={{ height: 1, background: 'var(--border)', margin: '8px 0 6px' }} />
+
+                      <div className="mention-pop-label" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <Icon name="zap" size={12} style={{ color: 'var(--ember)' }} />
+                        只读上下文文件
+                      </div>
+                      {projShown.length === 0 && (
+                        <div className="empty-compact" style={{ padding: '6px 8px' }}>
+                          {q && projectFiles.length > 0 ? <>无匹配「{fileQuery}」的文件</> : '项目目录无可引用文件'}
+                        </div>
+                      )}
+                      {projShown.slice(0, 12).map(f => (
+                        <div key={f.rel_path} className="mention-row" style={{ paddingTop: 5, paddingBottom: 5 }}>
+                          <div className="cfg-logo" style={{
+                            width: 26, height: 26, flexShrink: 0,
+                            background: f.is_priority ? 'var(--ember-tint-strong)' : f.pinned ? 'var(--amber-tint)' : 'var(--bg-3)',
+                            color: f.is_priority ? 'var(--ember-text)' : f.pinned ? 'var(--amber-text)' : 'var(--text-2)',
+                          }}>
+                            <Icon name={f.is_priority ? 'zap' : 'file'} size={12} />
+                          </div>
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div className="nm" style={{ fontSize: 'var(--text-control)', display: 'flex', alignItems: 'center', gap: 4 }}>
+                              {f.name}
+                              {f.is_priority && (
+                                <span className="chip ember" style={{ fontSize: 'var(--text-micro)', padding: '0 4px' }}>自动注入</span>
+                              )}
+                            </div>
+                            <div className="rl" style={{ fontSize: 'var(--text-micro)' }}>{f.rel_path}</div>
+                          </div>
+                          {!f.is_priority && (
+                            <button
+                              className="icon-btn"
+                              title={f.pinned ? '从只读上下文移除' : '加入只读上下文'}
+                              style={{ width: 24, height: 24, flex: 'none', color: f.pinned ? 'var(--ember-text)' : undefined }}
+                              onClick={e => {
+                                e.stopPropagation();
+                                const op = f.pinned
+                                  ? removeConversationProjectContext(active, f.rel_path)
+                                  : addConversationProjectContext(active, f.rel_path);
+                                op.then(() => {
+                                  if (conv?.project_id) {
+                                    listProjectFiles(conv.project_id, active).then(setProjectFiles).catch(() => {});
+                                  }
+                                }).catch(err => setLoadError(String(err)));
+                              }}
+                            >
+                              <Icon name={f.pinned ? 'check' : 'plus'} size={12} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                      <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', padding: '6px 6px 8px' }}>
+                        只读文件仅注入上下文供参考，可写范围仅限 .autoforge/docs/、specs/ 与 deliverables/
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </aside>
+          )}
+          </div>
         </div>
       ) : (
         <div className="content">
@@ -3598,7 +3626,7 @@ export default function ConversationsPage() {
         </div>
       )}
       {reader && (
-        <div className="reader-overlay" onClick={e => { if (e.target === e.currentTarget) setReader(null); }}>
+        <div className="reader-overlay">
           <div className="reader-bar" onDoubleClick={toggleMaximizeOnDoubleClick}>
             <div className="reader-bar-info">
               <Icon name="maximize" size={15} />
@@ -3630,18 +3658,20 @@ export default function ConversationsPage() {
         </div>
       )}
       {confirmDissolve && (
-        <ConfirmModal
-          msg="确认解散这个群聊？解散后将删除群聊记录、成员关系和历史消息。"
-          okLabel="确认解散"
-          onOk={dissolveGroup}
+        <ConfirmDialog
+          title="解散群聊"
+          message="确认解散这个群聊？解散后将删除群聊记录、成员关系和历史消息。"
+          confirmLabel="确认解散"
+          onConfirm={dissolveGroup}
           onCancel={() => setConfirmDissolve(null)}
         />
       )}
       {confirmArchive && (
-        <ConfirmModal
-          msg="确认归档当前会议室内容？当前消息将存为只读归档（可在「归档区」检索回顾），随后会议室会被清空、可继续使用；单聊归档后将从左侧列表消失。"
-          okLabel="确认归档"
-          onOk={archiveAndClearConversation}
+        <ConfirmDialog
+          title="归档会议室内容"
+          message="确认归档当前会议室内容？当前消息将存为只读归档（可在「归档区」检索回顾），随后会议室会被清空、可继续使用；单聊归档后将从左侧列表消失。"
+          confirmLabel="确认归档"
+          onConfirm={archiveAndClearConversation}
           onCancel={() => setConfirmArchive(null)}
         />
       )}

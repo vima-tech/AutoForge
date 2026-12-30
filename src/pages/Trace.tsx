@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import Icon from '../components/Icon';
+import { ConfirmDialog } from '../components/Modal';
 import Select from '../components/Select';
 import {
   listLlmTraces, getLlmTrace, listTraceAgentNames, clearLlmTraces,
@@ -150,7 +151,7 @@ function TraceBlock({ label, text, tone }: { label: string; text: string; tone?:
       <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--text-faint)', marginBottom: 4 }}>{label}</div>
       <pre style={{
         margin: 0, padding: '10px 12px', background: 'var(--code-bg)', borderRadius: 'var(--radius-sm)',
-        border: '1px solid var(--border)', color: tone === 'error' ? 'var(--red)' : 'var(--text-body, var(--text))',
+        border: '1px solid var(--border)', color: tone === 'error' ? 'var(--red-text)' : 'var(--text)',
         fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', lineHeight: 'var(--leading-normal)',
         whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 360, overflow: 'auto',
       }}>{text}</pre>
@@ -223,9 +224,12 @@ function AgentOutputsExplorer({ onDrill }: { onDrill: (traceId: string) => void 
   return (
     <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
       {/* 左：筛选 + 产出列表 */}
-      <div className="list-col" style={{ width: 360, flex: '0 0 360px', display: 'flex', flexDirection: 'column' }}>
+      <div className="list-col" style={{ width: 'var(--list-w)', flex: '0 0 var(--list-w)', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6, borderBottom: '1px solid var(--border)' }}>
-          <input className="trace-filter-input" value={targetId} onChange={e => setTargetId(e.target.value)} placeholder="🔍 关联编号（需求 / CR）" />
+          <div className="search" style={{ padding: '5px 9px', borderRadius: 8 }}>
+            <Icon name="search" size={14} />
+            <input value={targetId} onChange={e => setTargetId(e.target.value)} placeholder="关联编号（需求 / CR）" />
+          </div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <Select value={role} onChange={setRole} style={{ flex: 1, minWidth: 0 }}
               options={[{ value: '', label: '全部环节' }, ...roles.map(r => ({ value: r, label: r }))]} />
@@ -434,15 +438,15 @@ function UsageTab() {
       {/* 合计卡 */}
       <div className="stat-grid" style={{ marginBottom: 16 }}>
         {[
-          { label: '调用次数', val: stats ? fmt(stats.total_calls) : '—', color: 'var(--blue)' },
-          { label: '输入 tokens', val: stats ? fmt(stats.total_prompt_tokens) : '—', color: 'var(--violet)' },
-          { label: '输出 tokens', val: stats ? fmt(stats.total_completion_tokens) : '—', color: 'var(--amber)' },
-          { label: '总 tokens', val: stats ? fmt(stats.total_tokens) : '—', color: 'var(--ember)' },
+          { label: '调用次数', val: stats ? fmt(stats.total_calls) : '—', color: 'var(--blue-text)' },
+          { label: '输入 tokens', val: stats ? fmt(stats.total_prompt_tokens) : '—', color: 'var(--violet-text)' },
+          { label: '输出 tokens', val: stats ? fmt(stats.total_completion_tokens) : '—', color: 'var(--amber-text)' },
+          { label: '总 tokens', val: stats ? fmt(stats.total_tokens) : '—', color: 'var(--ember-text)' },
         ].map((c, i) => (
-          <div className="stat" key={i}>
+          <div className="stat stat-no-icon" key={i}>
             <div className="stat-main">
               <div className="stat-label">{c.label}</div>
-              <div className="stat-val" style={{ color: c.color }}>{c.val}</div>
+              <div className="stat-val" style={{ color: c.color, fontVariantNumeric: 'tabular-nums' }}>{c.val}</div>
             </div>
           </div>
         ))}
@@ -451,32 +455,32 @@ function UsageTab() {
       {/* 按模型明细表 */}
       <div className="panel">
         <div className="panel-head"><span style={{ fontWeight: 700 }}>按模型用量</span></div>
-        <div style={{ padding: '8px 0' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 'var(--text-control)' }}>
+        <div className="scroll" style={{ maxHeight: 480, overflow: 'auto' }}>
+          <table className="data-table">
             <thead>
-              <tr style={{ color: 'var(--text-3)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', textTransform: 'uppercase' }}>
-                <th style={{ textAlign: 'left', padding: '6px 14px' }}>模型</th>
-                <th style={{ textAlign: 'right', padding: '6px 14px' }}>调用</th>
-                <th style={{ textAlign: 'right', padding: '6px 14px' }}>输入</th>
-                <th style={{ textAlign: 'right', padding: '6px 14px' }}>输出</th>
-                <th style={{ textAlign: 'right', padding: '6px 14px' }}>总计</th>
+              <tr>
+                <th style={{ textAlign: 'left' }}>模型</th>
+                <th className="num">调用</th>
+                <th className="num">输入</th>
+                <th className="num">输出</th>
+                <th className="num">总计</th>
               </tr>
             </thead>
             <tbody>
               {stats?.rows.map((r, i) => (
-                <tr key={i} style={{ borderTop: '1px solid var(--border)' }}>
-                  <td style={{ padding: '8px 14px' }}>
+                <tr key={i}>
+                  <td>
                     <span style={{ fontFamily: 'var(--font-mono)' }}>{r.model || '—'}</span>
                     {r.provider && <span className="chip" style={{ marginLeft: 6, fontSize: 'var(--text-micro)' }}>{r.provider}</span>}
                   </td>
-                  <td style={{ textAlign: 'right', padding: '8px 14px' }}>{fmt(r.calls)}</td>
-                  <td style={{ textAlign: 'right', padding: '8px 14px', color: 'var(--text-3)' }}>{fmt(r.prompt_tokens)}</td>
-                  <td style={{ textAlign: 'right', padding: '8px 14px', color: 'var(--text-3)' }}>{fmt(r.completion_tokens)}</td>
-                  <td style={{ textAlign: 'right', padding: '8px 14px', fontWeight: 600 }}>{fmt(r.total_tokens)}</td>
+                  <td className="num">{fmt(r.calls)}</td>
+                  <td className="num" style={{ color: 'var(--text-3)' }}>{fmt(r.prompt_tokens)}</td>
+                  <td className="num" style={{ color: 'var(--text-3)' }}>{fmt(r.completion_tokens)}</td>
+                  <td className="num" style={{ fontWeight: 600 }}>{fmt(r.total_tokens)}</td>
                 </tr>
               ))}
               {!loading && (!stats || stats.rows.length === 0) && (
-                <tr><td colSpan={5} style={{ padding: '20px 14px', textAlign: 'center', color: 'var(--text-faint)' }}>暂无用量数据</td></tr>
+                <tr><td colSpan={5} style={{ padding: '20px 14px', textAlign: 'center', color: 'var(--text-3)' }}>暂无用量数据</td></tr>
               )}
             </tbody>
           </table>
@@ -504,6 +508,7 @@ export default function TracePage() {
   const [spans, setSpans] = useState<LlmTrace[]>([]);
   const [spansLoading, setSpansLoading] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [confirmClear, setConfirmClear] = useState<'trace' | 'outputs' | null>(null);
 
   const copyTrace = async () => {
     const text = buildTraceText(spans);
@@ -542,7 +547,7 @@ export default function TracePage() {
 
   return (
     <div className="content">
-      <div className="audit-top" style={{ height: 56 }}>
+      <div className="audit-top">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
           <span className="en">TRACE</span><span className="cn">· 智能体可观测</span>
         </div>
@@ -556,14 +561,14 @@ export default function TracePage() {
           {tab === 'trace' ? (
             <>
               <button className="btn btn-sm" onClick={load} title="刷新"><Icon name="refresh" size={14} />刷新</button>
-              <button className="btn btn-sm btn-danger" onClick={() => { if (confirm('确认清空全部 trace 记录？')) clearLlmTraces().then(() => { setTraces([]); setSpans([]); setSelected(null); }); }}>
+              <button className="btn btn-sm btn-danger" onClick={() => setConfirmClear('trace')}>
                 <Icon name="trash" size={14} />清空
               </button>
             </>
           ) : tab === 'outputs' ? (
             <>
               <button className="btn btn-sm" onClick={() => setOutputsKey(k => k + 1)} title="刷新"><Icon name="refresh" size={14} />刷新</button>
-              <button className="btn btn-sm btn-danger" onClick={() => { if (confirm('确认清空全部环节产出记录？')) clearAgentOutputs().then(() => setOutputsKey(k => k + 1)); }}>
+              <button className="btn btn-sm btn-danger" onClick={() => setConfirmClear('outputs')}>
                 <Icon name="trash" size={14} />清空
               </button>
             </>
@@ -586,11 +591,13 @@ export default function TracePage() {
       {tab === 'trace' && (
       <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
         {/* 左：筛选 + trace 列表 */}
-        <div className="list-col" style={{ width: 360, flex: '0 0 360px', display: 'flex', flexDirection: 'column' }}>
+        <div className="list-col" style={{ width: 'var(--list-w)', flex: '0 0 var(--list-w)', display: 'flex', flexDirection: 'column' }}>
           <div style={{ padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: 6, borderBottom: '1px solid var(--border)' }}>
             {/* 主搜索：关键词命中 输入/输出/名称 */}
-            <input className="trace-filter-input" value={keyword} onChange={e => setKeyword(e.target.value)}
-              placeholder="🔍 搜索 输入 / 输出 / 名称…" />
+            <div className="search" style={{ padding: '5px 9px', borderRadius: 8 }}>
+              <Icon name="search" size={14} />
+              <input value={keyword} onChange={e => setKeyword(e.target.value)} placeholder="搜索 输入 / 输出 / 名称…" />
+            </div>
             {/* 需求编号 + 会议室编号 并排 */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
               <input className="trace-filter-input" value={issueId} onChange={e => setIssueId(e.target.value)} placeholder="需求编号" />
@@ -683,6 +690,24 @@ export default function TracePage() {
           )}
         </div>
       </div>
+      )}
+      {confirmClear && (
+        <ConfirmDialog
+          title={confirmClear === 'trace' ? '清空调用链路' : '清空环节产出'}
+          message={confirmClear === 'trace' ? '确认清空全部 LLM 调用链路记录？此操作不可恢复。' : '确认清空全部环节产出记录？此操作不可恢复。'}
+          confirmLabel="确认清空"
+          danger
+          onConfirm={() => {
+            const which = confirmClear;
+            setConfirmClear(null);
+            if (which === 'trace') {
+              clearLlmTraces().then(() => { setTraces([]); setSpans([]); setSelected(null); });
+            } else {
+              clearAgentOutputs().then(() => setOutputsKey(k => k + 1));
+            }
+          }}
+          onCancel={() => setConfirmClear(null)}
+        />
       )}
     </div>
   );

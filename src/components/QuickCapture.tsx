@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import Icon from './Icon';
+import Modal from './Modal';
 import Select from './Select';
 import { listProjects, submitIssue, importIssueAttachment, type Project } from '../services';
 import { RealtimeAsr } from '../lib/realtimeAsr';
@@ -114,47 +114,52 @@ export default function QuickCapture({ onClose, autoVoice }: { onClose: () => vo
     finally { setBusy(false); }
   };
 
-  // Cmd/Ctrl+Enter 或 Enter（无 shift）提交。
+  // Enter（无 shift）提交；Esc 由 <Modal> 统一栈式管理。
   const onKey = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void submit(); }
-    if (e.key === 'Escape') onClose();
   };
 
-  return createPortal(
-    <div
-      style={{
-        position: 'fixed', inset: 'var(--win-gutter, 0)', borderRadius: 14,
-        background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(2px)',
-        display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '14vh', zIndex: 1000,
-      }}
-    >
-      <div
-        className="rise"
-        style={{
-          width: 'min(540px, 92%)', background: 'var(--bg-2)',
-          border: '1px solid var(--border-strong)', borderRadius: 16,
-          boxShadow: 'var(--shadow-lg)', padding: '18px 20px',
-        }}
+  return (
+    <>
+      <Modal
+        title={
+          <div>
+            <div>速录念头</div>
+            <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontWeight: 400, marginTop: 1 }}>
+              随手记，不用想结构 — 入「待整理池」交给 AI 炼成需求
+            </div>
+          </div>
+        }
+        icon="zap"
+        width={540}
+        busy={busy}
+        onClose={onClose}
+        footer={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <Select value={projectId} onChange={setProjectId}
+                options={projects.map(p => ({ value: p.id, label: p.name }))} placeholder="归属项目" />
+            </div>
+            {ok && (
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-label)', color: 'var(--green-text)', fontFamily: 'var(--font-mono)' }}>
+                <Icon name="check" size={13} />已入池
+              </span>
+            )}
+            <button className="btn btn-primary" onClick={submit} disabled={busy || !text.trim()}>
+              <Icon name="send" size={14} />{busy ? '入池中…' : '速录'}
+            </button>
+          </div>
+        }
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <div style={{ width: 30, height: 30, borderRadius: 8, background: 'var(--ember-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="zap" size={15} style={{ color: 'var(--ember)' }} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontWeight: 600, fontSize: 'var(--text-body)' }}>速录念头</div>
-            <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', marginTop: 1 }}>随手记，不用想结构 — 入「待整理池」交给 AI 炼成需求</div>
-          </div>
-          <button className="icon-btn" onClick={onClose} title="关闭"><Icon name="x" size={15} /></button>
+        <div className="field" style={{ marginBottom: 10 }}>
+          <textarea
+            ref={taRef} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey}
+            rows={4} placeholder="把脑子里冒出来的东西吐进来，多碎都行…（Enter 提交，Shift+Enter 换行）"
+          />
         </div>
 
-        <textarea
-          ref={taRef} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey}
-          rows={3} placeholder="把脑子里冒出来的东西吐进来，多碎都行…（Enter 提交，Shift+Enter 换行）"
-          style={{ width: '100%', boxSizing: 'border-box', background: 'var(--bg-3)', border: '1px solid var(--border-strong)', borderRadius: 9, padding: '10px 12px', color: 'var(--text)', fontSize: 'var(--text-body)', fontFamily: 'var(--font-sans)', resize: 'vertical', outline: 'none', marginBottom: 10 }}
-        />
-
         {/* 语音录入（实时优先：阿里 DashScope 流式，边说边出字） */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
           {!streaming ? (
             <button className="btn btn-sm" onClick={startRealtime} disabled={connecting} title="实时语音录入（边说边转写）">
               <Icon name="mic" size={13} />{connecting ? '连接中…' : '实时语音'}
@@ -168,30 +173,16 @@ export default function QuickCapture({ onClose, autoVoice }: { onClose: () => vo
             <Icon name="mic" size={13} />会议录音上传
           </button>
           {connecting && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}><span className="dot amber" />连接中…</span>}
-          {streaming && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 'var(--text-label)', color: 'var(--red)', fontFamily: 'var(--font-mono)' }}><span className="dot amber" />聆听中…</span>}
-          {!streaming && err && <span style={{ fontSize: 'var(--text-label)', color: 'var(--red)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={err}>{err}</span>}
+          {streaming && <span className="composer-asr-live"><span className="composer-asr-dot" />聆听中…</span>}
+          {!streaming && err && <span style={{ fontSize: 'var(--text-label)', color: 'var(--red-text)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={err}>{err}</span>}
         </div>
 
         {/* 图片/附件：暂存模式，入池后随需求一起上传 */}
-        <div style={{ marginBottom: 12 }}>
-          <AttachmentBar staged={files} onStaged={setFiles} />
-        </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <Select value={projectId} onChange={setProjectId}
-              options={projects.map(p => ({ value: p.id, label: p.name }))} placeholder="归属项目" />
-          </div>
-          {ok && <span style={{ fontSize: 'var(--text-label)', color: 'var(--green)', fontFamily: 'var(--font-mono)' }}>✓ 已入池</span>}
-          <button className="btn btn-primary" onClick={submit} disabled={busy || !text.trim()}>
-            <Icon name="send" size={14} />{busy ? '入池中…' : '速录'}
-          </button>
-        </div>
-      </div>
+        <AttachmentBar staged={files} onStaged={setFiles} />
+      </Modal>
       {meetingOpen && (
         <MeetingUpload projects={projects} defaultProjectId={projectId} onClose={() => setMeetingOpen(false)} />
       )}
-    </div>,
-    document.querySelector('.os-window') ?? document.body,
+    </>
   );
 }

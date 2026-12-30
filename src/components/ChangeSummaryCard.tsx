@@ -4,10 +4,10 @@ import { generateChangeSummary, type ChangeSummary, type SummaryFile, type Sensi
 
 // 文件改动类型 → 图标 + 语义色 + 文案。
 const CHANGE_META: Record<SummaryFile['change'], { icon: string; color: string; label: string }> = {
-  added:    { icon: 'plus',    color: 'var(--green)',  label: '新增' },
-  modified: { icon: 'edit',    color: 'var(--amber)',  label: '修改' },
-  deleted:  { icon: 'trash',   color: 'var(--red)',    label: '删除' },
-  renamed:  { icon: 'merge',   color: 'var(--blue)',   label: '重命名' },
+  added:    { icon: 'plus',    color: 'var(--green-text)', label: '新增' },
+  modified: { icon: 'edit',    color: 'var(--amber-text)', label: '修改' },
+  deleted:  { icon: 'trash',   color: 'var(--red-text)',   label: '删除' },
+  renamed:  { icon: 'merge',   color: 'var(--blue-text)',  label: '重命名' },
 };
 
 // 敏感标签 kind → chip 语义变体 + 图标（关键词/LLM 双源，未知 kind 兜底）。
@@ -74,17 +74,17 @@ export default function ChangeSummaryCard({ crId, enabled }: Props) {
   if (summary?.status === 'empty') return null;
 
   return (
-    <div className="panel" style={{ margin: '0 clamp(8px, 1.4vw, 24px) 12px', overflow: 'hidden' }}>
+    <div className="panel" style={{ margin: '12px 24px 0', overflow: 'hidden' }}>
       {/* 卡头：标题 + AI 生成提示 + 重新生成 / 折叠 */}
       <div
         className="panel-head"
-        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 14px', cursor: 'default' }}
+        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 14px', borderBottom: collapsed ? 'none' : undefined }}
       >
         <Icon name="zap" size={16} style={{ color: 'var(--ember)' }} />
         <span style={{ fontWeight: 700, fontSize: 'var(--text-title)' }}>AI 变更摘要</span>
         <span
           className="chip"
-          style={{ fontSize: 'var(--text-micro)', fontFamily: 'var(--font-mono)', color: 'var(--text-3)' }}
+          style={{ fontSize: 'var(--text-micro)' }}
           title="由 AI 基于 diff 生成，仅供参考，请独立判断"
         >
           AI 生成
@@ -98,7 +98,7 @@ export default function ChangeSummaryCard({ crId, enabled }: Props) {
             title={collapsed ? '展开' : '收起'}
             onClick={() => setCollapsed(c => !c)}
           >
-            <Icon name={collapsed ? 'eye' : 'eye-off'} size={14} />
+            <Icon name="chevron" size={14} style={{ transform: collapsed ? 'rotate(-90deg)' : 'none', transition: 'transform .15s' }} />
           </button>
         </div>
       </div>

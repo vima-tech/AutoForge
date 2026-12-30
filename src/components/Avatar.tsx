@@ -23,7 +23,7 @@ function AvatarView({ a, fallbackSeed, size, status }: {
   size: number;
   status?: 'online' | 'busy' | 'offline';
 }) {
-  const color = a ? a.color : '#e8772e';
+  const color = a ? a.color : 'var(--ember)';
   const seed = a && 'id' in a && a.id ? a.id : fallbackSeed;
 
   return (
@@ -90,7 +90,7 @@ export function MeAvatar({ size = 40 }: { size?: number }) {
         fontSize: size * (op.avatar.length > 1 ? 0.34 : 0.4),
         borderRadius: size * 0.32,
         background: accent || 'var(--me-avatar-bg)',
-        color: accent ? '#fff' : 'var(--me-avatar-color)',
+        color: accent ? 'var(--on-ember)' : 'var(--me-avatar-color)',
         border: '1px solid var(--border-strong)',
       }}
     >

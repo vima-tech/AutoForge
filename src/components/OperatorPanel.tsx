@@ -86,6 +86,11 @@ export default function OperatorPanel({ onClose, onNavigate, onUnreadChange }: P
   };
 
   useEffect(() => { refresh(); }, []);
+  // Pause hover rail expansion while OperatorPanel is open so labels don't collide.
+  useEffect(() => {
+    document.documentElement.setAttribute('data-rail-paused', 'true');
+    return () => { document.documentElement.removeAttribute('data-rail-paused'); };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKey);
@@ -132,10 +137,10 @@ export default function OperatorPanel({ onClose, onNavigate, onUnreadChange }: P
 
   return createPortal(
     <>
-      {/* 透明点击捕获层：popover（菜单语义，非模态）点击外部关闭；不画遮罩。 */}
+      {/* 透明点击捕获层：非编辑态作为 popover 点击外部关闭；编辑态禁点外部防误丢输入。 */}
       <div
-        onMouseDown={onClose}
-        style={{ position: 'fixed', inset: 'var(--win-gutter, 0)', zIndex: 900 }}
+        onMouseDown={() => { if (!editing) onClose(); }}
+        style={{ position: 'fixed', inset: 'var(--win-gutter, 0)', borderRadius: 'var(--win-radius, 14px)', zIndex: 900 }}
       />
       <div
         className="op-panel rise"
@@ -171,6 +176,9 @@ export default function OperatorPanel({ onClose, onNavigate, onUnreadChange }: P
             >
               <Icon name={editing ? 'chevron' : 'edit'} size={14} />
             </button>
+            <button className="icon-btn" title="关闭 (Esc)" onClick={onClose}>
+              <Icon name="x" size={14} />
+            </button>
           </div>
 
           {editing && (
@@ -189,7 +197,7 @@ export default function OperatorPanel({ onClose, onNavigate, onUnreadChange }: P
                   <input
                     value={draft.avatar}
                     onChange={e => setDraft(d => ({ ...d, avatar: e.target.value }))}
-                    placeholder="管 / 🙂" maxLength={2}
+                    placeholder="管 / 简" maxLength={2}
                   />
                 </div>
                 <div className="field" style={{ flex: 1 }}>
@@ -224,7 +232,7 @@ export default function OperatorPanel({ onClose, onNavigate, onUnreadChange }: P
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button className="btn btn-sm btn-ghost" onClick={() => { setDraft(current); setEditing(false); }}>取消</button>
-                <button className="btn btn-sm btn-primary" onClick={save} disabled={!dirty || saving}>
+                <button className="btn btn-sm btn-accent" onClick={save} disabled={!dirty || saving}>
                   <Icon name="check" size={13} />{saving ? '保存中…' : '保存'}
                 </button>
               </div>

@@ -12,17 +12,28 @@ colors:
   ember: "#e8772e"
   emberSoft: "#f29a55"
   emberDeep: "#c2571a"
+  emberText: "#f29a55"        # WCAG AA ≥4.5:1 语义前景文字色（亮色自动加深）
+  onEmber: "#1b120b"          # 实心 ember 底上的前景文字/图标色
   molten: "linear-gradient(135deg, #f4a93c 0%, #e8772e 55%, #d65f1c 100%)"
   emberTint: "rgba(232,119,46,.14)"
   emberTintStrong: "rgba(232,119,46,.22)"
+  emberBorder: "color-mix(in srgb, var(--ember) 34%, transparent)"
 
-  # 语义状态色（仅用于状态表达，不作装饰）
+  # 语义状态色（仅用于状态表达，不作装饰；每个语义色均配 *-text / *-tint / *-border）
   green: "#4f9d6b"
   greenSoft: "#6fc090"
+  greenText: "#6fc090"
   blue: "#4f8ed1"
+  blueText: "#7fb4eb"
   violet: "#8b7ad8"
+  violetText: "#b1a3ee"
   red: "#db5a40"
+  redSoft: "#eb806a"
+  redText: "#f08a75"
   amber: "#e0a32e"
+  amberSoft: "#edba56"
+  amberText: "#edba56"
+  backdrop: "rgba(10,7,4,.58)"  # 模态遮罩色（亮色模式自动减淡）
 
   # 表面层级（dark 默认，由深到浅：bg → surfaceActive）
   bg: "#16110d"
@@ -54,8 +65,8 @@ typography:
     fontFamily: '"JetBrains Mono", ui-monospace, "SFMono-Regular", monospace'
     usage: "代码、kicker/eyebrow、表单标签、chip、窗口标题等机械感文本"
   reading:
-    fontFamily: '"Noto Serif SC", "Noto Sans SC", Georgia, serif'
-    usage: "仅会议室气泡正文（Markdown 段落/列表/引用/表格文字）——中文衬线营造报纸阅读质感，提升长文舒适度；标题仍用 display，代码仍用 mono"
+    fontFamily: '"LXGW WenKai", "Noto Serif SC", "Noto Sans SC", Georgia, serif'
+    usage: "长文阅读面（会议室气泡正文 + 审计报告 .report）——温和楷体/衬线提升长文舒适度；标题用 display，代码用 mono"
   scale:
     micro: { fontSize: "10px" }      # 徽标、密集 chrome
     caption: { fontSize: "11px" }    # 元数据
@@ -90,9 +101,13 @@ spacing:
   xl: "14px"
   "2xl": "16px"
   "3xl": "18px"
-  railWidth: "68px"   # 导航 rail
-  listWidth: "300px"  # 列表栏
+  railWidth: "68px"   # 导航 rail (--rail-w)
+  listWidth: "280px"  # 列表栏 (--list-w，≤1040px 自动收窄至 244px)
+  navWidth: "220px"   # 设置侧栏 (--nav-w，≤1040px 自动收窄至 196px)
+  headHeight: "56px"  # 页面顶栏统一高度 (--head-h)
   titlebar: "44px"    # 自定义标题栏高度
+  winRadius: "14px"   # 窗口圆角 (--win-radius，最大化时归 0)
+  zLayers: "dropdown 60 · sticky 20 · header 80 · popover 140 · modal 240 · reader 300 · toast 360"
 
 elevation:
   shadowSm: "0 1px 2px rgba(0,0,0,.18), 0 1px 1px rgba(0,0,0,.10)"
@@ -207,20 +222,21 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 
 ## Colors
 
-**强调色 — ember（余烬）**：全局唯一品牌色。实色用 `--ember`，主按钮等用 `--molten`
-熔岩渐变，背景着色用 `--ember-tint` / `--ember-tint-strong`。亮色模式下 ember 自动加深以保对比。
+**强调色 — ember（余烬）**：全局唯一品牌色。实色用 `--ember`，前景文字用 `--ember-text`（已校验全 13 套 palette × 深/浅 ≥ 4.5:1），实心底上前景色用 `--on-ember`，主按钮等用 `--molten`
+熔岩渐变，背景着色用 `--ember-tint` / `--ember-tint-strong`，描边用 `--ember-border`。亮色模式下 ember 自动加深以保对比。
 
 ```
---ember #e8772e   --ember-soft #f29a55   --ember-deep #c2571a
+--ember #e8772e   --ember-soft #f29a55   --ember-deep #c2571a   --ember-text #f29a55
 --molten linear-gradient(135deg, #f4a93c, #e8772e, #d65f1c)
 --ember-tint rgba(232,119,46,.14)   --ember-tint-strong rgba(232,119,46,.22)
 ```
 
-**语义状态色**：只在表达状态/类别时使用（成功、进行中、错误、信息……），不得当装饰色铺设。
+**语义状态色**：只在表达状态/类别时使用（成功、进行中、错误、信息……），不得当装饰色铺设。所有文字/图标前景统一走 `*-text`（而非裸 `--green/--amber/--red`），底色与描边统一走由 `color-mix()` 自动派生的 `*-tint` / `*-border`。
 
 ```
---green 成功/已合并   --amber 进行中/待处理   --red 失败/危险
---blue 信息   --violet 次级分类   （各自带 *-soft 与 14% tint 变体）
+--green / --green-text 成功/已合并   --amber / --amber-text 进行中/待处理
+--red / --red-text 失败/危险         --blue / --blue-text 信息
+--violet / --violet-text 次级分类    （均配 *-tint 与 *-border 派生 token）
 ```
 
 **表面层级（dark 默认）**：用层级而非边框堆叠来区分容器。由深到浅：
@@ -265,13 +281,14 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 ```
 ┌─ os-titlebar (44px, 毛玻璃, 红绿灯 + 居中 mono 标题) ─────────────┐
 │ rail │ list-col │            content                              │
-│ 68px │  300px   │           flex: 1                               │
+│ 68px │  280px   │           flex: 1                               │
 └──────┴──────────┴────────────────────────────────────────────────┘
 ```
 
-- **rail**（`--rail-w 68px`）：图标导航，48px 触达项，激活态用 `--ember-tint-strong` 底 + `--ember-soft` 字 + 左侧 ember 指示条。
-- **list-col**（`--list-w 300px`）：会话/项目/需求列表，底为 `--bg-1`，含搜索框与 `list-title`（display 18px）。
-- **content**：主工作区，底为 `--bg`，承载页面内容。
+- **rail**（`--rail-w 68px`）：图标导航，48px 触达项，激活态用 `--ember-tint-strong` 底 + `--ember-text` 字 + 左侧 ember 指示条。弹出面板（如 OperatorPanel）打开时通过 `data-rail-paused="true"` 暂停悬浮展开。
+- **list-col**（`--list-w 280px`，≤1040px 自动收窄为 `244px`）：会话/项目/需求/追踪列表，底为 `--bg-1`，含搜索框与 `list-title`（display 18px）。
+- **页头统一高度**（`--head-h 56px`）：`.chat-head` 与 `.audit-top` 统一 56px；承载多行元数据的详情页头附加 `.audit-detail-head`（`min-height: var(--head-h); height: auto`）。
+- **content**：主工作区，底为 `--bg`，承载页面内容。响应式断点：`1180px` / `1040px` / `920px`。
 
 间距尺度以 2/4 为基：常用 `gap` 6/8/12/14px，卡片 `padding` 13–18px，面板头 15×18px。
 栅格：KPI 用 `repeat(4, 1fr)` + 12px gap；表单字段用 `1fr 1fr` + 12px gap（`.field.full` 跨整行）。
@@ -289,8 +306,9 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 
 > **窗口阴影机制**：窗口是无边框透明窗，CSS `box-shadow` 必须有 `.os-window` 四周
 > 24px 的透明留白槽（`--win-gutter`）才能画出来，否则被窗口边缘裁掉、看起来扁平。
-> 留白槽在最大化时归 0。**因此任何全屏 `position:fixed` 遮罩都要 `inset: var(--win-gutter,0)`
-> 并 `border-radius:14px`**，否则会盖住留白槽、让圆角窗口在弹窗打开时变成方角黑矩形。
+> 留白槽与圆角（`--win-radius`）在最大化时均归 0。**因此任何全屏 `position:fixed` 遮罩都要
+> `inset: var(--win-gutter,0)` 并 `border-radius: var(--win-radius, 14px)`**（直接使用 `<Modal>` 组件即自动满足），
+> 否则会盖住留白槽、让圆角窗口在弹窗打开时变成方角黑矩形。
 > Linux WebKitGTK 对无边框透明窗无原生阴影，故统一走此 CSS 方案以保证三端一致。
 
 深度优先用**表面层级**（bg → bg-3）表达，其次才用阴影。focus 态用 ember 光环
@@ -315,18 +333,31 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 
 - **Button `.btn`**：bg-3 底 + border-strong 边 + 10px 圆角，control 字号 600。
   - `.btn-primary` 熔岩渐变 + 深色字 + ember 阴影（页面主操作，每屏≤1个主按钮）。
+  - `.btn-accent` 次级强调按钮（ember-tint 底 + ember-text 字，用于卡片内「保存」/行内操作，不抢占 `.btn-primary`）。
   - `.btn-ghost` 透明；`.btn-danger` 红色危险操作；`.btn-sm` 紧凑；`.icon-btn` 32px 方形图标按钮。
-- **Chip `.chip`**：mono 字 + pill 形 + caption 字号，语义变体 `.ember/.green/.blue/.violet/.red/.amber`（去边框 + tint 底）。
-- **Dot `.dot`**：状态小圆点，`.green/.amber` 带光环，`.gray` 用于离线/禁用。
-- **Card / Panel**：`.panel` = bg-2 + border + 16px 圆角 + `.panel-head`（带底分隔）。统计卡 `.stat` 用 icon|main|delta 网格。
-- **Segmented `.seg`**：分段切换，bg-3 容器，激活段 `.on` 着 `--ember-tint-strong` 底 + `--ember-soft` 字 + shadow-sm + ember 内描边（呼应 rail 激活态，保证各主题下选中清晰可辨）。**用它替代 tab 切换**。
+  - 全局键盘焦点环：`:focus-visible` 统一 `2px solid var(--ember)` + `outline-offset: 2px`。
+- **Chip `.chip`**：mono 字 + pill 形 + caption 字号，语义变体 `.ember/.green/.blue/.violet/.red/.amber`（去边框 + tint 底 + `*-text` 字）。仅作行内短标签，**禁止拉伸为块级横幅**。
+- **Callout `<Callout>` / `.callout`**：块级提示/警告/错误横幅（`info | success | warn | error | ember`），取代拉伸 `.chip` 与手写 `rgba()` 提示框。
+- **Dot `.dot`**：状态小圆点，`.green/.amber/.red` 带光环，`.gray` 用于离线/禁用。
+- **Card / Panel**：`.panel` = bg-2 + border + 16px 圆角 + `.panel-head`（带底分隔）。统计卡 `.stat` 用 icon|main|delta 网格（无图标时加 `.stat-no-icon`）。
+- **Data Table `.data-table`**：高密度数据表，sticky 表头、等宽数字对齐（`.num` + `tabular-nums`）、行 hover 高亮。
+- **Drawer `.conv-ctx-drawer`**：会议室右侧固定可折叠上下文抽屉，替代易误触关闭的超大下拉菜单。
+- **Segmented `.seg`**：分段切换，bg-3 容器，激活段 `.on` 着 `--ember-tint-strong` 底 + `--ember-text` 字 + shadow-sm + ember 内描边（呼应 rail 激活态，保证各主题下选中清晰可辨）。**用它替代 tab 切换**。
 - **Field `.field`**：纵向 label + 控件，label 为 mono 大写小字；输入 bg-3 + border-strong + 9px 圆角，focus 转 ember 边 + 光环。
 - **Switch `.switch`**：42×24 pill 开关，开态 ember 底。
-- **下拉 / 提及 `.proj-select` + `.mention-pop` + `.mention-row`**：**唯一允许的下拉模式**，统一项目选择、@提及、菜单。
+- **下拉 / 提及 `<Select>` / `.proj-select` + `.mention-pop` + `.mention-row`**：**唯一允许的下拉模式**，统一表单选择、项目选择、@提及、菜单。
 - **Avatar `.av`** / **Window shell `.os-window/.os-titlebar/.traffic`** / **导航 `.rail/.rail-item`** / **空态 `.empty`**：见 `src/index.css`。
-- **消息块**（会议室）：`md / code / file / image / artifact / quote_ref / file_written`，渲染于 `src/components/Block.tsx`，气泡用 `--bubble-me`（熔岩）/ `--bubble-them`。气泡底叠加极淡「报纸波点」网点纹理（`--paper-dot` radial-gradient，7–8px 网格，随主题自适应），正文用 `--font-reading` 中文衬线，宽度上限 `max-width: 90%`。
-- **长文档流**（`.bubble.doc`）：长 Markdown 消息（Agent 发言 ≥600 字符或含 ≥2 标题）跳出气泡，改用中性 `--bg-2` 面板 + 波点纹理 + `--measure`（780px）阅读行宽 + `--leading-prose` 行高，标题分级带分隔线/ember 标记，全文常显无需展开。
-- **弹窗 / 模态**：遮罩用 `position:fixed` + `inset: var(--win-gutter,0)` + `border-radius:14px`（保护圆角窗留白槽），面板用 `--bg-2` + `--shadow-lg`。**禁止点击遮罩关闭弹窗**——关闭只走显式入口（右上角 `.icon-btn` ✕ 按钮 + `Esc` 键），避免误触丢失输入。遮罩层不挂 `onClick/onMouseDown={onClose}`。
+- **消息块**（会议室）：`md / code / file / image / artifact / quote_ref / file_written`，渲染于 `src/components/Block.tsx`，气泡用 `--bubble-me`（熔岩）/ `--bubble-them`。气泡底叠加极淡「报纸波点」网点纹理（`--paper-dot` radial-gradient，7–8px 网格，随主题自适应），正文用 `--font-reading` 阅读体，宽度上限 `max-width: 90%`。
+- **长文档流**（`.bubble.doc`）与 **审核报告**（`.report`）：中性 `--bg-2` / 纸张波点纹理 + `--font-reading` + 正常字重 400 + `--text` 主正文色（标题与 `strong` 为 700，代码/日志 400）。
+- **弹窗 / 模态 `<Modal>` & `<ConfirmDialog>`**（`src/components/Modal.tsx`）：统一 Portal 到 `.os-window`，使用 `.modal-mask`（`inset: var(--win-gutter,0)` + `border-radius: var(--win-radius,14px)` + `background: var(--backdrop)`）与 `.modal-card`。**禁止点击遮罩关闭弹窗**——关闭只走显式入口（右上角 `.icon-btn` ✕ 按钮 + 栈式 `Esc` 键，自动让位给已展开的 `.csel-pop`）。禁止使用浏览器原生 `alert()` / `window.confirm()`。
+
+## 静态设计门禁（`npm run lint:design`）
+
+每次前端 UI 改动后运行 `npm run lint:design`（`scripts/lint-design.mjs`），自动校验：
+1. `src/index.css` 与 `src/**/*.tsx` 零未定义 CSS 变量；
+2. 所有 `<Icon name="..." />` 均在 `src/components/Icon.tsx` 中注册；
+3. 零原生 `<select>`、零 `alert()` / `window.confirm()`、零越界硬编码 `#hex`；
+4. 全部 13 套 palette × dark/light 的所有文本与语义前景 token 满足 WCAG AA（≥ 4.5:1，faint ≥ 3.0:1）。
 
 动效：入场 `.rise`（translateY 9px，.34s）、`typing` 三点、carousel 滚入。全部尊重
 `prefers-reduced-motion` 与 `[data-motion="off"]`。交互过渡统一 .08–.18s。

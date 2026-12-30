@@ -43,7 +43,7 @@ export const THEME_PALETTES: ThemePalette[] = [
     name: 'Breeze Sky',
     subtitle: '清爽天空蓝，明亮通透的浅色基调',
     accent: '#3d9be0',
-    swatches: ['#dbe9f6', '#3d9be0', '#16222f'],
+    swatches: ['#121a22', '#3d9be0', '#eaf2fa'],
   },
   {
     id: 'carbon',
@@ -131,7 +131,7 @@ export function themeIdOf(selection: ThemeSelection): ThemeId {
 }
 
 export function parseTheme(value: string | null | undefined): ThemeSelection {
-  if (!value) return { palette: 'forge', mode: 'light' };
+  if (!value) return { palette: 'forge', mode: 'dark' };
 
   if (value === 'dark' || value === 'light') {
     return { palette: 'forge', mode: value };
@@ -142,7 +142,7 @@ export function parseTheme(value: string | null | undefined): ThemeSelection {
     return { palette, mode };
   }
 
-  return { palette: 'forge', mode: 'light' };
+  return { palette: 'forge', mode: 'dark' };
 }
 
 export function oppositeMode(mode: ThemeMode): ThemeMode {

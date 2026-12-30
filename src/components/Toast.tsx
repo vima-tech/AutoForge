@@ -7,9 +7,9 @@ export type ToastTone = 'error' | 'success' | 'info';
 export interface ToastData { msg: string; tone?: ToastTone }
 
 const TONE: Record<ToastTone, { icon: string; color: string }> = {
-  error: { icon: 'alert', color: 'var(--red)' },
-  success: { icon: 'check', color: 'var(--green)' },
-  info: { icon: 'brain', color: 'var(--ember)' },
+  error: { icon: 'alert', color: 'var(--red-text)' },
+  success: { icon: 'check', color: 'var(--green-text)' },
+  info: { icon: 'brain', color: 'var(--ember-text)' },
 };
 
 export default function Toast({ data, onClose, duration = 4200 }: {
@@ -34,7 +34,7 @@ export default function Toast({ data, onClose, duration = 4200 }: {
         position: 'fixed',
         right: 'calc(var(--win-gutter, 0px) + 28px)',
         bottom: 'calc(var(--win-gutter, 0px) + 28px)',
-        zIndex: 260, maxWidth: 360,
+        zIndex: 'var(--z-toast, 360)' as unknown as number, maxWidth: 360,
         display: 'flex', alignItems: 'flex-start', gap: 10, padding: '11px 13px',
         borderRadius: 8, border: '1px solid var(--border-strong)', background: 'var(--bg-2)',
         boxShadow: 'var(--shadow-lg)', color: 'var(--text-2)',

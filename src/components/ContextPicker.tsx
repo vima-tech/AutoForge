@@ -162,18 +162,23 @@ export default function ContextPicker({
       .finally(() => setLoading(false));
   }, [open, projectId, kind, sourceKinds, searching, serverQuery]);
 
-  // 点击外部关闭。
+  // 点击外部或按 Esc 关闭。
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as HTMLElement | null;
-      // 来源下拉（Select）弹层经 portal 挂到 document.body，落在 wrapRef 之外；
-      // 点它的选项不算「点击外部」，否则选来源就会连带关掉整个引用面板。
       if (t?.closest?.('.csel-pop')) return;
       if (wrapRef.current && !wrapRef.current.contains(t as Node)) setOpen(false);
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !document.querySelector('.csel-pop')) setOpen(false);
+    };
     document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open]);
 
   // 可选来源下拉：限定集合优先，否则用未筛选加载捕获的完整来源集合（选中后不缩水）。
@@ -234,7 +239,9 @@ export default function ContextPicker({
     });
 
   const popStyle: React.CSSProperties = {
-    left: 0, right: 'auto', width: 340, maxHeight: 380, overflowY: 'auto', zIndex: 80,
+    left: 0, right: 'auto', width: 'min(360px, calc(100vw - 40px))', maxHeight: 380,
+    display: 'flex', flexDirection: 'column', overflow: 'hidden', padding: 0,
+    zIndex: 'var(--z-dropdown, 140)' as unknown as number,
     ...(placement === 'up'
       ? { bottom: 'calc(100% + 6px)', top: 'auto', marginBottom: 0 }
       : { top: 'calc(100% + 6px)', bottom: 'auto', marginTop: 0 }),
@@ -284,40 +291,50 @@ export default function ContextPicker({
       </button>
       {open && (
         <div className="mention-pop" style={popStyle}>
-          <div className="mention-pop-label" style={{ display: 'block', padding: '6px 10px' }}>
-            引用上下文 · 系统全量信息
-          </div>
-          <div style={{ padding: '4px 8px', display: 'flex', gap: 6 }}>
-            <div style={{ flex: '0 0 130px' }}>
-              <Select className="sm" value={kind} onChange={setKind} options={kindOptions} placeholder="来源" />
+          <div style={{ flex: 'none', padding: '6px 8px 8px', borderBottom: '1px solid var(--border)', background: 'var(--bg-2)' }}>
+            <div className="mention-pop-label" style={{ display: 'block', padding: '2px 2px 6px' }}>
+              引用上下文 · 系统全量信息
             </div>
-            <input
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="🔍 搜索全部来源…"
-              autoFocus
-              style={{ flex: 1, fontSize: 'var(--text-label)' }}
-            />
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <div style={{ flex: '0 0 120px' }}>
+                <Select className="sm" value={kind} onChange={setKind} options={kindOptions} placeholder="来源" />
+              </div>
+              <div className="search" style={{ flex: 1, minWidth: 0, padding: '5px 8px', borderRadius: 8 }}>
+                <Icon name="search" size={13} />
+                <input
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="搜索全部来源…"
+                  autoFocus
+                  style={{ fontSize: 'var(--text-label)' }}
+                />
+                {query && (
+                  <button type="button" className="icon-btn" style={{ width: 18, height: 18 }} onClick={() => setQuery('')}>
+                    <Icon name="x" size={11} />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
+          <div className="scroll" style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '4px 6px' }}>
           {loading && (
-            <div style={{ padding: '10px 12px', fontSize: 'var(--text-label)', color: 'var(--text-faint)' }}>
+            <div style={{ padding: '10px 12px', fontSize: 'var(--text-label)', color: 'var(--text-3)' }}>
               {searching ? '搜索中…' : '装配中…'}
             </div>
           )}
           {!loading && items.length === 0 && (
-            <div style={{ padding: '10px 12px', fontSize: 'var(--text-label)', color: 'var(--text-faint)' }}>
+            <div style={{ padding: '10px 12px', fontSize: 'var(--text-label)', color: 'var(--text-3)' }}>
               {searching ? `没有标题命中「${serverQuery}」的条目` : '暂无可引用条目（基质随写入逐步填充）'}
             </div>
           )}
           {!loading && (kind
-            // 单来源筛选：平铺（组只剩一个，分组头是噪音）。
             ? items.map(renderRow)
             : grouped.map(({ group, total, show, expanded }) => (
                 <div key={group}>
                   <div
                     onClick={() => !searching && toggleGroup(group)}
                     style={{
-                      display: 'flex', alignItems: 'center', gap: 6, padding: '5px 10px',
+                      display: 'flex', alignItems: 'center', gap: 6, padding: '5px 8px',
                       cursor: searching ? 'default' : 'pointer', userSelect: 'none',
                       fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)',
                       letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--text-3)',
@@ -336,18 +353,18 @@ export default function ContextPicker({
                   </div>
                   {expanded && show.map(renderRow)}
                   {expanded && !searching && show.length < total && (
-                    <div style={{ padding: '2px 12px 6px', fontSize: 'var(--text-caption)', color: 'var(--text-faint)' }}>
+                    <div style={{ padding: '2px 10px 6px', fontSize: 'var(--text-caption)', color: 'var(--text-faint)' }}>
                       还有 {total - show.length} 条…输入关键词搜索
                     </div>
                   )}
                 </div>
               )))}
+          </div>
           {!searching && !loading && (
             <div
               style={{
-                padding: '7px 12px', fontSize: 'var(--text-caption)', color: 'var(--text-faint)',
-                borderTop: '1px solid var(--border)', position: 'sticky', bottom: 0,
-                background: 'var(--bg-2)',
+                flex: 'none', padding: '7px 12px', fontSize: 'var(--text-caption)', color: 'var(--text-3)',
+                borderTop: '1px solid var(--border)', background: 'var(--bg-2)',
               }}
             >
               输入关键词可搜索全部 {searchableCount} 类来源的完整历史

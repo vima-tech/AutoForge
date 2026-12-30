@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
+import Modal from '../components/Modal';
 import Select from '../components/Select';
 import IntakePanel from '../components/IntakePanel';
 import { getPipelineStats, listActiveProjects, listIssues, listTriageIssues, getAutosupplySettings, issueSourceMeta, type PipelineStats, type Project, type Issue, type AutosupplySettings } from '../services';
@@ -70,24 +71,26 @@ function SubmitIssueModal({ projects, onClose }: { projects: Project[]; onClose:
   const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 60 }}>
-      <div style={{ width: 720, maxHeight: 'min(800px, calc(100vh - 32px))', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', overflow: 'hidden', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
-        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 12 }}>
-          <div className="eyebrow" style={{ fontSize: 'var(--text-section)', flexShrink: 0 }}><span className="cn">需求入口</span></div>
-          <div style={{ marginLeft: 'auto', minWidth: 200 }}>
-            <Select className="sm" value={projectId} onChange={setProjectId}
-              options={projects.map(p => ({ value: p.id, label: p.name }))}
-              placeholder="选择项目" />
-          </div>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" size={18} /></button>
+    <Modal
+      title="需求入口"
+      icon="inbox"
+      width={720}
+      onClose={onClose}
+      noBodyPadding
+      headerExtra={
+        <div style={{ minWidth: 200 }}>
+          <Select className="sm" value={projectId} onChange={setProjectId}
+            options={projects.map(p => ({ value: p.id, label: p.name }))}
+            placeholder="选择项目" />
         </div>
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          {projectId
-            ? <IntakePanel key={projectId} projectId={projectId} />
-            : <div className="empty" style={{ flex: 1 }}><Icon name="inbox" /><div>请先在「项目管理」添加项目</div></div>}
-        </div>
+      }
+    >
+      <div style={{ height: 'min(640px, 74vh)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
+        {projectId
+          ? <IntakePanel key={projectId} projectId={projectId} />
+          : <div className="empty" style={{ flex: 1 }}><Icon name="inbox" /><div>请先在「项目管理」添加项目</div></div>}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -106,7 +109,7 @@ const buildPipeline = (p: StageCounts) => [
   { ic: 'merge', name: '合并 dev',   cnt: p.merged,           stage: 'merged',           state: p.merged > 0 ? 'done' : '' },
 ];
 const PIPE_CNT_COLOR: Record<string, string> = {
-  active: 'var(--ember)', warn: 'var(--amber)', done: 'var(--green-soft)', '': 'var(--text-2)',
+  active: 'var(--ember-text)', warn: 'var(--amber-text)', done: 'var(--green-text)', '': 'var(--text-2)',
 };
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
@@ -212,69 +215,114 @@ export default function Dashboard({ onOpenInAudit, onOpenStage }: {
           </div>
         </div>
 
-        {/* KPI 体征：在产 / 总量 / 待我审核（人类唯一职责，amber 高亮）/ 并发占用 */}
-        <div className="stat-grid">
-          {[
-            { ic: 'box',   color: 'var(--ember)',  val: String(stats?.active_projects ?? activeProjectCount), unit: '', label: '在产项目', delta: `全部 ${projects.length}` },
-            { ic: 'inbox', color: 'var(--violet)', val: String(stats?.total_issues ?? issues.length), unit: '', label: '需求总数', delta: '实时数据' },
-            { ic: 'clock', color: 'var(--amber)',  val: String(gatesPending), unit: '', label: '待我审核', delta: `需求审核 ${stats?.pending_review_1 ?? 0} · 代码审核 ${stats?.pending_review_2 ?? 0}` },
-            { ic: 'cpu',   color: 'var(--blue)',   val: String(stats?.active_slots ?? '—'), unit: `/${totalSlotCapacity}`, label: '并发占用', delta: `每项目 ${stats?.max_slots ?? 5} 槽` },
-          ].map((s, i) => (
-            <div className="stat" key={i}>
-              <div className="stat-ic" style={{ background: `color-mix(in oklab, ${s.color} 16%, transparent)`, color: s.color }}><Icon name={s.ic} size={18} /></div>
-              <div className="stat-main">
-                <div className="stat-label">{s.label}</div>
-                <div className="stat-val">{s.val}<span className="u">{s.unit}</span></div>
-              </div>
-              <div className="stat-delta up">{s.delta}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* 运营洞察 / 产线健康：从实时 pipeline_stats 派生的几个关键经营指标，
-            让操作者一眼看出「在产多少、卡在哪、产出与拒绝、是否被背压暂停」。 */}
-        {stats && (() => {
-          const wip = stats.pending_analysis + stats.pending_review_1 + stats.executing + stats.pending_review_2;
-          const stages: { name: string; cnt: number }[] = [
+        {/* 精简单排 4 格 KPI：合并体征与运营洞察，释放首屏空间直达需求队列 */}
+        {(() => {
+          const wip = stats ? (stats.pending_analysis + stats.pending_review_1 + stats.executing + stats.pending_review_2) : 0;
+          const stages = stats ? [
             { name: '需求分析', cnt: stats.pending_analysis },
             { name: '需求审核', cnt: stats.pending_review_1 },
             { name: '代码 Agent', cnt: stats.executing },
             { name: '代码审核', cnt: stats.pending_review_2 },
-          ];
-          const bottleneck = stages.reduce((a, b) => (b.cnt > a.cnt ? b : a), stages[0]);
-          const decided = stats.merged + stats.rejected;
-          const rejectRate = decided > 0 ? Math.round((stats.rejected / decided) * 100) : 0;
-          const cards = [
-            { label: '在产 WIP', val: String(wip), hint: '分析+审核+编码中', color: 'var(--blue)' },
-            { label: '瓶颈环节', val: bottleneck.cnt > 0 ? bottleneck.name : '无积压', hint: bottleneck.cnt > 0 ? `积压 ${bottleneck.cnt} 条` : '流转顺畅', color: bottleneck.cnt > 3 ? 'var(--red)' : bottleneck.cnt > 0 ? 'var(--amber)' : 'var(--green)' },
-            { label: '已交付', val: String(stats.merged), hint: `拒绝率 ${rejectRate}%`, color: 'var(--green)' },
-            { label: '背压状态', val: stageLabel, hint: `待审 ${stats.pending_review_slots}/${stats.pause_threshold}`, color: stageBar },
+          ] : [];
+          const bottleneck = stages.length
+            ? stages.reduce((a, b) => (b.cnt > a.cnt ? b : a), stages[0])
+            : { name: '无积压', cnt: 0 };
+          const decided = stats ? stats.merged + stats.rejected : 0;
+          const rejectRate = decided > 0 && stats ? Math.round((stats.rejected / decided) * 100) : 0;
+          const firstReviewIssue = queueIssues.find(q => q.status === 'pending_code_review' || q.status === 'pending_issue_review');
+          const kpis = [
+            {
+              ic: 'box', color: 'var(--ember)',
+              val: String(stats?.active_projects ?? activeProjectCount), unit: '',
+              label: '在产项目',
+              delta: stats ? `在产 WIP ${wip} · 已交付 ${stats.merged}（拒 ${rejectRate}%）` : `全部 ${projects.length}`,
+              deltaClass: '',
+              clickable: false,
+            },
+            {
+              ic: 'clock', color: gatesPending > 0 ? 'var(--amber)' : 'var(--green)',
+              val: String(gatesPending), unit: '',
+              label: '待我审核',
+              delta: `需求 ${stats?.pending_review_1 ?? 0} · 代码 ${stats?.pending_review_2 ?? 0}`,
+              deltaClass: gatesPending > 0 ? '' : 'up',
+              clickable: gatesPending > 0 && !!firstReviewIssue,
+              onClick: () => firstReviewIssue && onOpenInAudit({ projectId: firstReviewIssue.project_id, issueId: firstReviewIssue.id }),
+              highlight: gatesPending > 0,
+            },
+            {
+              ic: 'sliders', color: bottleneck.cnt > 3 ? 'var(--red)' : bottleneck.cnt > 0 ? 'var(--amber)' : 'var(--green)',
+              val: bottleneck.cnt > 0 ? bottleneck.name : '流转顺畅', unit: '',
+              label: '当前瓶颈',
+              delta: bottleneck.cnt > 0 ? `积压 ${bottleneck.cnt} 条 · 背压${stageLabel}` : `背压${stageLabel} · 需求总数 ${stats?.total_issues ?? issues.length}`,
+              deltaClass: bottleneck.cnt > 3 ? 'down' : bottleneck.cnt === 0 ? 'up' : '',
+              clickable: false,
+            },
+            {
+              ic: 'cpu', color: 'var(--blue)',
+              val: String(stats?.active_slots ?? '—'), unit: `/${totalSlotCapacity}`,
+              label: '并发占用',
+              delta: `每项目 ${stats?.max_slots ?? 5} 槽 · 待审 ${pendingReview}/${pauseThreshold}`,
+              deltaClass: '',
+              clickable: false,
+            },
           ];
           return (
-            <div className="panel" style={{ marginBottom: 16, padding: '14px 18px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                <Icon name="sliders" size={15} style={{ color: 'var(--ember)' }} />
-                <span style={{ fontWeight: 700, fontSize: 'var(--text-title)' }}>运营洞察</span>
-                <span className="chip" style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-micro)', color: 'var(--text-3)' }}>实时</span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-                {cards.map((c, i) => (
-                  <div key={i} style={{ background: 'var(--bg-3)', borderRadius: 'var(--radius)', padding: '12px 14px' }}>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', letterSpacing: '.08em', textTransform: 'uppercase', color: 'var(--text-3)' }}>{c.label}</div>
-                    <div style={{ fontFamily: 'var(--font-display)', fontWeight: 800, fontSize: 'var(--text-metric)', lineHeight: 1, margin: '6px 0 4px', color: c.color }}>{c.val}</div>
-                    <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)' }}>{c.hint}</div>
+            <div className="stat-grid">
+              {kpis.map((s, i) => (
+                <div
+                  className="stat"
+                  key={i}
+                  role={s.clickable ? 'button' : undefined}
+                  tabIndex={s.clickable ? 0 : undefined}
+                  onClick={s.clickable ? s.onClick : undefined}
+                  onKeyDown={s.clickable ? (e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); s.onClick?.(); } }) : undefined}
+                  title={s.clickable ? '点击前往功能审计处理待审项' : undefined}
+                  style={{
+                    cursor: s.clickable ? 'pointer' : undefined,
+                    borderColor: s.highlight ? 'var(--amber-border)' : undefined,
+                    background: s.highlight ? 'color-mix(in srgb, var(--amber) 6%, var(--bg-2))' : undefined,
+                  }}
+                >
+                  <div className="stat-ic" style={{ background: `color-mix(in srgb, ${s.color} 15%, transparent)`, color: s.color }}><Icon name={s.ic} size={18} /></div>
+                  <div className="stat-main">
+                    <div className="stat-label">{s.label}</div>
+                    <div className="stat-val" style={s.val.length > 3 ? { fontSize: 'var(--text-heading)', lineHeight: 1.25 } : undefined}>
+                      {s.val}<span className="u">{s.unit}</span>
+                    </div>
                   </div>
-                ))}
-              </div>
+                  <div className={'stat-delta' + (s.deltaClass ? ' ' + s.deltaClass : '')} style={!s.deltaClass ? { color: 'var(--text-3)' } : undefined}>
+                    {s.delta}
+                    {s.clickable && <Icon name="chevRight" size={12} style={{ marginLeft: 'auto', flexShrink: 0 }} />}
+                  </div>
+                </div>
+              ))}
             </div>
           );
         })()}
 
-        {/* pipeline — 逐项目完整流水线，自动轮播，主页的「看」中枢 */}
+        {/* pipeline — 逐项目完整流水线，支持手动切换与自动轮播 */}
         <div className="panel" style={{ marginBottom: 16 }}>
           <div className="panel-head">
             <div className="eyebrow" style={{ fontSize: 'var(--text-body)' }}><span className="en">PIPELINE</span><span className="cn">· 完整流水线</span></div>
-            <div className="sec-kicker">{carouselPaused ? '已暂停' : '自动轮播'} · {projectPipelines.length ? `${(carouselIndex % projectPipelines.length) + 1}/${projectPipelines.length}` : '0/0'}</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {projectPipelines.length > 1 && (
+                <>
+                  <button className="icon-btn" style={{ width: 26, height: 26 }} title="上一个项目"
+                    onClick={() => { setCarouselPaused(true); setCarouselIndex(i => (i - 1 + carouselCount) % carouselCount); }}>
+                    <Icon name="chevLeft" size={14} />
+                  </button>
+                  <button className="icon-btn" style={{ width: 26, height: 26 }} title={carouselPaused ? '恢复轮播' : '暂停轮播'}
+                    onClick={() => setCarouselPaused(p => !p)}>
+                    <Icon name={carouselPaused ? 'play' : 'pause'} size={12} />
+                  </button>
+                  <button className="icon-btn" style={{ width: 26, height: 26 }} title="下一个项目"
+                    onClick={() => { setCarouselPaused(true); setCarouselIndex(i => (i + 1) % carouselCount); }}>
+                    <Icon name="chevRight" size={14} />
+                  </button>
+                </>
+              )}
+              <div className="sec-kicker">{projectPipelines.length ? `${(carouselIndex % projectPipelines.length) + 1}/${projectPipelines.length}` : '0/0'}</div>
+            </div>
           </div>
           <div className="project-pipelines" onMouseEnter={() => setCarouselPaused(true)} onMouseLeave={() => setCarouselPaused(false)}>
             {!visiblePipeline
@@ -330,11 +378,8 @@ export default function Dashboard({ onOpenInAudit, onOpenStage }: {
                   </div>
                   <div className="q-meta">
                     <span className="req-id" style={{ color: 'var(--text-3)' }}>{q.id.slice(0, 10)}</span>
-                    <span className={'chip ' + (SEV_COLOR[q.category] || 'blue')} style={{ padding: '1px 7px', fontSize: 'var(--text-micro)' }}>{q.category}</span>
-                    <span className={'chip ' + (SEV_COLOR[q.severity] || '')} style={{ padding: '1px 7px', fontSize: 'var(--text-micro)' }}>{q.severity}</span>
-                    {(() => { const s = issueSourceMeta(q.source_type); return (
-                      <span className={'chip ' + s.chip} style={{ padding: '1px 7px', fontSize: 'var(--text-micro)' }} title={`需求来源：${s.label}`}>{s.label}</span>
-                    ); })()}
+                    <span className={'chip ' + (SEV_COLOR[q.severity] || '')} style={{ padding: '1px 7px', fontSize: 'var(--text-micro)' }}>{q.category} · {q.severity}</span>
+                    <span>{issueSourceMeta(q.source_type).label}</span>
                     <span>· {projects.find(p => p.id === q.project_id)?.name ?? '—'}</span>
                   </div>
                 </div>

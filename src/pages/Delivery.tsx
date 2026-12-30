@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import Icon from '../components/Icon';
+import { ConfirmDialog } from '../components/Modal';
 import Select from '../components/Select';
 import Toast, { type ToastData } from '../components/Toast';
 import {
@@ -79,11 +79,23 @@ const inputStyle: React.CSSProperties = {
 const SEV_CHIP: Record<string, string> = {
   critical: 'red', high: 'red', medium: 'amber', low: 'blue', none: 'green',
 };
+const SEV_LABEL: Record<string, string> = {
+  critical: '严重', high: '高危', medium: '中危', low: '低危', none: '无风险',
+};
 const AUDIT_CHIP: Record<string, string> = {
   passed: 'green', flagged: 'amber', failed: 'red', running: 'blue',
 };
+const AUDIT_LABEL: Record<string, string> = {
+  passed: '已通过', flagged: '有标记', failed: '未通过', running: '审查中',
+};
 const DEPLOY_CHIP: Record<string, string> = {
   deployed: 'green', failed: 'red', running: 'amber', pending_confirm: 'blue',
+};
+const DEPLOY_LABEL: Record<string, string> = {
+  deployed: '已部署', failed: '失败', running: '部署中', pending_confirm: '待确认',
+};
+const SCAN_LABEL: Record<string, string> = {
+  passed: '通过', failed: '发现问题', running: '巡检中', skipped: '已跳过',
 };
 const TOOL_OPTS = [
   { value: 'generic', label: '通用设计工具' },
@@ -116,17 +128,15 @@ function ts(s: string | null): string {
 type StageId = 'design' | 'release' | 'operate' | 'archive';
 
 function ConfirmModal({ msg, onOk, onCancel }: { msg: string; onOk: () => void; onCancel: () => void }) {
-  return createPortal(
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', display: 'grid', placeItems: 'center', zIndex: 9999 }} onClick={onCancel}>
-      <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '22px 24px', width: 360, boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-        <p style={{ margin: '0 0 20px', fontSize: 'var(--text-body)', lineHeight: 'var(--leading-relaxed)' }}>{msg}</p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button className="btn" onClick={onCancel}>取消</button>
-          <button className="btn btn-danger" onClick={onOk}>确认删除</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <ConfirmDialog
+      title="确认删除"
+      message={msg}
+      confirmLabel="确认删除"
+      danger
+      onConfirm={onOk}
+      onCancel={onCancel}
+    />
   );
 }
 
@@ -309,14 +319,14 @@ export default function Delivery({ target, onTargetConsumed }: {
   const totalArtSize = artifacts.reduce((sum, a) => sum + a.size_bytes, 0);
   const OVERVIEW: { id: StageId; label: string; ic: string; color: string; count: number; delta: string }[] = [
     { id: 'design',  label: '设计提示词', ic: 'palette',     color: 'var(--violet)', count: prototypes.length, delta: prototypes[0] ? `最新 ${prototypes[0].tool_target}` : '尚未生成' },
-    { id: 'release', label: '部署记录',   ic: 'cloudUpload', color: 'var(--blue)',   count: deploys.length,    delta: deploys[0] ? `最新 ${deploys[0].status.replace(/_/g, ' ')}` : (audits[0] ? `安全 ${audits[0].status}` : '尚未发布') },
-    { id: 'operate', label: '巡检记录',   ic: 'flask',       color: 'var(--ember)',  count: scans.length,      delta: scans[0] ? `最新 ${scans[0].status}` : '尚未巡检' },
+    { id: 'release', label: '部署记录',   ic: 'cloudUpload', color: 'var(--blue)',   count: deploys.length,    delta: deploys[0] ? `最新 ${DEPLOY_LABEL[deploys[0].status] ?? deploys[0].status}` : (audits[0] ? `安全 ${AUDIT_LABEL[audits[0].status] ?? audits[0].status}` : '尚未发布') },
+    { id: 'operate', label: '巡检记录',   ic: 'flask',       color: 'var(--ember)',  count: scans.length,      delta: scans[0] ? `最新 ${SCAN_LABEL[scans[0].status] ?? scans[0].status}` : '尚未巡检' },
     { id: 'archive', label: '交付产物',   ic: 'package',     color: 'var(--green)',  count: artifacts.length,  delta: artifacts.length ? fmtSize(totalArtSize) : '暂无产物' },
   ];
 
   return (
     <div className="content">
-      <div className="audit-top" style={{ height: 56 }}>
+      <div className="audit-top">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
           <span className="en">DELIVERY</span><span className="cn">· 交付流水线</span>
         </div>
@@ -327,21 +337,21 @@ export default function Delivery({ target, onTargetConsumed }: {
       <div className="set-wrap">
 
         {/* 左：在产项目列表 */}
-        <div className="set-nav" style={{ width: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <div className="set-nav scroll" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
           {projects.length === 0
-            ? <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: 'var(--text-label)', color: 'var(--text-faint)' }}>暂无在产项目</div>
+            ? <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: 'var(--text-label)', color: 'var(--text-3)' }}>暂无在产项目</div>
             : projects.map(p => {
                 const active = projectId === p.id;
                 return (
                   <div key={p.id} className={'set-nav-item' + (active ? ' active' : '')} onClick={() => setProjectId(p.id)}
                     style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3, padding: '9px 12px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
-                      <div style={{ width: 26, height: 26, borderRadius: 7, background: active ? 'var(--ember)' : 'var(--bg-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-label)', fontWeight: 800, color: active ? '#fff' : 'var(--text-3)', flexShrink: 0, fontFamily: 'var(--font-display)' }}>
+                      <div style={{ width: 26, height: 26, borderRadius: 7, background: active ? 'var(--ember)' : 'var(--bg-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-label)', fontWeight: 800, color: active ? 'var(--on-ember)' : 'var(--text-3)', flexShrink: 0, fontFamily: 'var(--font-display)' }}>
                         {p.name[0]}
                       </div>
                       <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'var(--text-body)', fontWeight: 600 }}>{p.name}</span>
                     </div>
-                    <div style={{ paddingLeft: 34, fontSize: 'var(--text-caption)', color: active ? 'var(--ember-soft)' : 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+                    <div style={{ paddingLeft: 34, fontSize: 'var(--text-caption)', color: active ? 'var(--ember-text)' : 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
                       {p.description || p.slug}
                     </div>
                   </div>
@@ -381,13 +391,13 @@ export default function Delivery({ target, onTargetConsumed }: {
           {/* 设计原型 */}
           {stage === 'design' && (
           <div className="panel">
-            <div className="panel-head">
+            <div className="panel-head" style={{ flexWrap: 'wrap', gap: 10 }}>
               <div className="panel-title">
                 <Icon name="palette" size={17} style={{ color: 'var(--violet)' }} />原型设计提示词
                 {designDraftId && <span className="chip violet" style={{ marginLeft: 8 }}>本需求原型</span>}
                 <InfoHint text="提示词由项目根目录的 DESIGN.md 与技术规格喂给设计角色生成；仓库内有 DESIGN.md 时质量最佳，缺失时退回通用启发式模板。" />
               </div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 {/* 孵化台需求（必选）：每条原型提示词都归属一个孵化台需求。 */}
                 <div style={{ minWidth: 200 }}>
                   <Select className="sm" value={designDraftId ?? ''} onChange={v => setDesignDraftId(v || undefined)}
@@ -435,7 +445,7 @@ export default function Delivery({ target, onTargetConsumed }: {
                         <textarea value={editProto.prompt} onChange={e => setEditProto(s => s && { ...s, prompt: e.target.value })} style={{ ...inputStyle, flex: 1, minHeight: 130, fontFamily: 'var(--font-mono)', resize: 'none' }} />
                         <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', flexShrink: 0 }}>
                           <button className="btn btn-sm" onClick={() => setEditProto(null)}>取消</button>
-                          <button className="btn btn-sm btn-primary" disabled={busy === 'saveproto'} onClick={() => run('saveproto', async () => { await updatePrototypePrompt(editProto.id, editProto.title, editProto.prompt); setEditProto(null); })}><Icon name="check" size={13} />保存</button>
+                          <button className="btn btn-sm btn-accent" disabled={busy === 'saveproto'} onClick={() => run('saveproto', async () => { await updatePrototypePrompt(editProto.id, editProto.title, editProto.prompt); setEditProto(null); })}><Icon name="check" size={13} />保存</button>
                         </div>
                       </div>
                     : <pre style={{ ...codeBlock, flex: 1, minHeight: 0, maxHeight: 'none' }}>{p.prompt}</pre>}
@@ -461,8 +471,8 @@ export default function Delivery({ target, onTargetConsumed }: {
               : audits.map(a => (
                 <div key={a.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '11px 16px', borderTop: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <span className={'chip ' + (AUDIT_CHIP[a.status] || '')}>{a.status}</span>
-                    <span className={'chip ' + (SEV_CHIP[a.severity] || 'green')}>{a.severity}</span>
+                    <span className={'chip ' + (AUDIT_CHIP[a.status] || '')}>{AUDIT_LABEL[a.status] ?? a.status}</span>
+                    <span className={'chip ' + (SEV_CHIP[a.severity] || 'green')}>{SEV_LABEL[a.severity] ?? a.severity}</span>
                     <span style={{ fontSize: 'var(--text-control)', color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{a.summary}</span>
                   </div>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', color: 'var(--text-faint)' }}>{ts(a.completed_at || a.started_at)}</span>
@@ -494,7 +504,7 @@ export default function Delivery({ target, onTargetConsumed }: {
                 <div key={d.id} style={{ padding: '11px 16px', borderTop: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                      <span className={'chip ' + (DEPLOY_CHIP[d.status] || '')}>{d.status.replace(/_/g, ' ')}</span>
+                      <span className={'chip ' + (DEPLOY_CHIP[d.status] || '')}>{DEPLOY_LABEL[d.status] ?? d.status.replace(/_/g, ' ')}</span>
                       <span className="chip">{d.target_env}</span>
                       <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', color: 'var(--text-faint)' }}>{ts(d.created_at)}</span>
                     </div>
@@ -518,7 +528,7 @@ export default function Delivery({ target, onTargetConsumed }: {
                         </button>
                       )}
                       {d.status === 'pending_confirm' && (
-                        <button className="btn btn-primary btn-sm" disabled={busy === 'confirm' + d.id}
+                        <button className="btn btn-accent btn-sm" disabled={busy === 'confirm' + d.id}
                           onClick={() => run('confirm' + d.id, () => confirmDeploy(d.id))}>
                           <Icon name="play" size={13} />{busy === 'confirm' + d.id ? '部署中…' : '确认部署'}
                         </button>
@@ -534,7 +544,7 @@ export default function Delivery({ target, onTargetConsumed }: {
                               style={{ ...inputStyle, minHeight: 160, fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', resize: 'vertical' }} />
                             <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
                               <button className="btn btn-sm" onClick={() => setEditDeploy(null)}>取消</button>
-                              <button className="btn btn-sm btn-primary" disabled={busy === 'savedeploy'}
+                              <button className="btn btn-sm btn-accent" disabled={busy === 'savedeploy'}
                                 onClick={() => run('savedeploy', async () => { await updateDeployScript(editDeploy.id, editDeploy.script); setEditDeploy(null); })}>
                                 <Icon name="check" size={13} />保存
                               </button>
@@ -578,7 +588,7 @@ export default function Delivery({ target, onTargetConsumed }: {
               : scans.map(s => (
                 <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '11px 16px', borderTop: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                    <span className={'chip ' + (s.status === 'passed' ? 'green' : s.status === 'failed' ? 'red' : 'blue')}>{s.status}</span>
+                    <span className={'chip ' + (s.status === 'passed' ? 'green' : s.status === 'failed' ? 'red' : 'blue')}>{SCAN_LABEL[s.status] ?? s.status}</span>
                     <span className="chip">{s.trigger}</span>
                     <span style={{ fontSize: 'var(--text-control)', color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.summary}</span>
                   </div>

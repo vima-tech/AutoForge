@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
+import Modal from '../components/Modal';
+import Callout from '../components/Callout';
+import Toast from '../components/Toast';
 import Select from '../components/Select';
 import { ProjectCreateModal, ProjectEditModal, ConfirmProjectDeleteModal, ConfirmModal } from '../components/ProjectDialogs';
 import IntakePanel from '../components/IntakePanel';
@@ -129,58 +132,58 @@ function BackupConfigModal({ config, onSave, onClose }: {
   };
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 220 }}>
-      <div style={{ width: 480, background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', padding: '22px 24px' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
-          <div className="eyebrow" style={{ fontSize: 'var(--text-body)' }}><span className="en">BACKUP</span><span className="cn"> · 云存储备份</span></div>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" size={16} /></button>
-        </div>
-
-        {err && <div style={{ color: 'var(--red)', fontSize: 'var(--text-label)', marginBottom: 12, padding: '6px 10px', background: 'rgba(219,90,64,.08)', borderRadius: 6 }}>{err}</div>}
-
-        <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', marginBottom: 8 }}>存储提供商</div>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 18 }}>
-          {(['none', 'local', 'rclone'] as const).map(p => (
-            <button key={p} className={'btn btn-sm' + (provider === p ? ' btn-primary' : '')} onClick={() => setProvider(p)}>
-              {p === 'none' ? '不备份' : p === 'local' ? '本地目录' : 'Rclone 云盘'}
-            </button>
-          ))}
-        </div>
-
-        {provider === 'local' && (
-          <div className="field" style={{ marginBottom: 16 }}>
-            <label>备份目标目录</label>
-            <input placeholder="/home/user/backup/autoforge" value={localPath} onChange={e => setLocalPath(e.target.value)} />
-          </div>
-        )}
-
-        {provider === 'rclone' && (<>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label>Rclone Remote 名称</label>
-            <input placeholder="gdrive" value={remote} onChange={e => setRemote(e.target.value)} />
-          </div>
-          <div className="field" style={{ marginBottom: 12 }}>
-            <label>云端路径前缀</label>
-            <input placeholder="AutoForge/materials" value={rclonePath} onChange={e => setRclonePath(e.target.value)} />
-          </div>
-          <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', marginBottom: 16, lineHeight: 'var(--leading-normal)' }}>
-            需预先安装并配置 rclone（<code>rclone config</code>），支持 Google Drive、S3、Dropbox、OneDrive 等。
-          </div>
-        </>)}
-
-        {provider !== 'none' && (
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 'var(--text-control)', cursor: 'pointer', marginBottom: 20 }}>
-            <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
-            启用自动备份
-          </label>
-        )}
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn btn-sm" onClick={onClose}>取消</button>
+    <Modal
+      title="云存储备份"
+      icon="cloudUpload"
+      width={480}
+      busy={saving}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-sm" onClick={onClose} disabled={saving}>取消</button>
           <button className="btn btn-sm btn-primary" onClick={save} disabled={saving}>{saving ? '保存中…' : '保存配置'}</button>
-        </div>
+        </>
+      }
+    >
+      {err && <Callout tone="error" style={{ marginBottom: 12 }}>{err}</Callout>}
+
+      <div className="sec-kicker" style={{ marginBottom: 8 }}>存储提供商</div>
+      <div className="seg" style={{ marginBottom: 18 }}>
+        {(['none', 'local', 'rclone'] as const).map(p => (
+          <button key={p} type="button" className={provider === p ? 'on' : ''} onClick={() => setProvider(p)}>
+            {p === 'none' ? '不备份' : p === 'local' ? '本地目录' : 'Rclone 云盘'}
+          </button>
+        ))}
       </div>
-    </div>
+
+      {provider === 'local' && (
+        <div className="field" style={{ marginBottom: 16 }}>
+          <label>备份目标目录</label>
+          <input placeholder="/home/user/backup/autoforge" value={localPath} onChange={e => setLocalPath(e.target.value)} />
+        </div>
+      )}
+
+      {provider === 'rclone' && (<>
+        <div className="field" style={{ marginBottom: 12 }}>
+          <label>Rclone Remote 名称</label>
+          <input placeholder="gdrive" value={remote} onChange={e => setRemote(e.target.value)} />
+        </div>
+        <div className="field" style={{ marginBottom: 12 }}>
+          <label>云端路径前缀</label>
+          <input placeholder="AutoForge/materials" value={rclonePath} onChange={e => setRclonePath(e.target.value)} />
+        </div>
+        <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', marginBottom: 16, lineHeight: 'var(--leading-normal)' }}>
+          需预先安装并配置 rclone（<code>rclone config</code>），支持 Google Drive、S3、Dropbox、OneDrive 等。
+        </div>
+      </>)}
+
+      {provider !== 'none' && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 'var(--text-control)' }}>
+          <button type="button" className={'switch' + (enabled ? ' on' : '')} onClick={() => setEnabled(e => !e)} aria-pressed={enabled}><i /></button>
+          <span>启用自动备份</span>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -258,9 +261,9 @@ function FileCard({ file, searchMeta, onOpen, onDelete, onMove }: {
       style={{
         background: 'var(--bg-2)', border: `1px solid ${hovered ? 'var(--border-strong)' : 'var(--border)'}`,
         borderRadius: 10, padding: '9px 10px 9px 12px', minHeight: searchMeta ? 82 : 54,
-        display: 'grid', gridTemplateColumns: '34px minmax(180px, 1fr) minmax(110px, auto) 104px auto',
-        alignItems: 'center', gap: 11,
-        cursor: 'default', transition: 'border-color .15s, transform .15s',
+        display: 'grid', gridTemplateColumns: '34px minmax(0, 1fr) auto auto',
+        alignItems: 'center', gap: 10,
+        cursor: 'default', transition: 'border-color .15s',
       }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
@@ -277,7 +280,7 @@ function FileCard({ file, searchMeta, onOpen, onDelete, onMove }: {
         </div>
         {searchMeta && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 6, minWidth: 0 }}>
-            <span style={{ fontSize: 'var(--text-micro)', color: 'var(--ember)', background: 'var(--ember-tint)', borderRadius: 5, padding: '2px 6px', flexShrink: 0 }}>{searchMeta.reason}</span>
+            <span style={{ fontSize: 'var(--text-micro)', color: 'var(--ember-text)', background: 'var(--ember-tint)', borderRadius: 5, padding: '2px 6px', flexShrink: 0 }}>{searchMeta.reason}</span>
             <span title={searchMeta.folderPath} style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {searchMeta.folderPath}
             </span>
@@ -289,26 +292,28 @@ function FileCard({ file, searchMeta, onOpen, onDelete, onMove }: {
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8, minWidth: 110 }}>
-        <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>{formatSize(file.size_bytes)}</span>
-        {backupChip}
-      </div>
-      <div title={`最后操作：${updatedTitle}`} style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', textAlign: 'right' }}>
-        {formatMaterialTime(file.updated_at)}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 2, flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>{formatSize(file.size_bytes)}</span>
+          {backupChip}
+        </div>
+        <div title={`最后操作：${updatedTitle}`} style={{ fontSize: 'var(--text-micro)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap' }}>
+          {formatMaterialTime(file.updated_at)}
+        </div>
       </div>
       <div
         style={{
-          display: 'flex', gap: 5, opacity: hovered ? 1 : .62,
-          transition: 'opacity .14s',
+          display: 'flex', gap: 4, opacity: hovered ? 1 : .7,
+          transition: 'opacity .14s', flexShrink: 0,
         }}
       >
-        <button className="icon-btn" style={{ width: 30, height: 30 }} onClick={onOpen} title="打开" aria-label="打开">
+        <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={onOpen} title="打开" aria-label="打开">
           <Icon name="external" size={14} />
         </button>
-        <button className="icon-btn" style={{ width: 30, height: 30 }} onClick={onMove} title="移动" aria-label="移动">
+        <button className="icon-btn" style={{ width: 28, height: 28 }} onClick={onMove} title="移动" aria-label="移动">
           <Icon name="moveFile" size={14} />
         </button>
-        <button className="icon-btn" style={{ width: 30, height: 30, color: 'var(--red)' }} onClick={onDelete} title="删除" aria-label="删除">
+        <button className="icon-btn" style={{ width: 28, height: 28, color: 'var(--red-text)' }} onClick={onDelete} title="删除" aria-label="删除">
           <Icon name="trash" size={14} />
         </button>
       </div>
@@ -323,24 +328,24 @@ function MoveFileModal({ file, folders, onMove, onClose }: {
   onMove: (folderId: string | null) => void; onClose: () => void;
 }) {
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 220 }}>
-      <div style={{ width: 360, background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', padding: '20px 24px' }} onClick={e => e.stopPropagation()}>
-        <div style={{ fontWeight: 600, marginBottom: 14 }}>移动到文件夹</div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 300, overflowY: 'auto' }}>
-          <button className="btn btn-sm" style={{ justifyContent: 'flex-start', gap: 8, background: file.folder_id === null ? 'var(--ember-tint)' : '' }} onClick={() => onMove(null)}>
-            <Icon name="layers" size={13} />根目录
+    <Modal
+      title="移动到文件夹"
+      icon="moveFile"
+      width={380}
+      onClose={onClose}
+      footer={<button className="btn btn-sm" onClick={onClose}>取消</button>}
+    >
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+        <button className="btn btn-sm" style={{ justifyContent: 'flex-start', gap: 8, background: file.folder_id === null ? 'var(--ember-tint)' : '' }} onClick={() => onMove(null)}>
+          <Icon name="layers" size={13} />根目录
+        </button>
+        {folders.map(f => (
+          <button key={f.id} className="btn btn-sm" style={{ justifyContent: 'flex-start', gap: 8, background: file.folder_id === f.id ? 'var(--ember-tint)' : '' }} onClick={() => onMove(f.id)}>
+            <Icon name="folder" size={13} />{f.name}
           </button>
-          {folders.map(f => (
-            <button key={f.id} className="btn btn-sm" style={{ justifyContent: 'flex-start', gap: 8, background: file.folder_id === f.id ? 'var(--ember-tint)' : '' }} onClick={() => onMove(f.id)}>
-              <Icon name="folder" size={13} />{f.name}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-          <button className="btn btn-sm" onClick={onClose}>取消</button>
-        </div>
+        ))}
       </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -589,35 +594,7 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
-      {toastMessage && (
-        <div
-          role="status"
-          style={{
-            position: 'fixed',
-            right: 24,
-            bottom: 24,
-            zIndex: 260,
-            maxWidth: 360,
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 10,
-            padding: '11px 13px',
-            borderRadius: 8,
-            border: '1px solid var(--border-strong)',
-            background: 'var(--bg-2)',
-            boxShadow: 'var(--shadow-lg)',
-            color: 'var(--text-2)',
-            fontSize: 'var(--text-label)',
-            lineHeight: 'var(--leading-normal)',
-          }}
-        >
-          <Icon name="brain" size={15} style={{ color: 'var(--ember)', flexShrink: 0, marginTop: 1 }} />
-          <span style={{ minWidth: 0, wordBreak: 'break-word' }}>{toastMessage}</span>
-          <button className="icon-btn" style={{ width: 20, height: 20, flexShrink: 0 }} onClick={() => setToastMessage('')} title="关闭提示" aria-label="关闭提示">
-            <Icon name="x" size={11} />
-          </button>
-        </div>
-      )}
+      <Toast data={toastMessage ? { msg: toastMessage, tone: 'info' } : null} onClose={() => setToastMessage('')} />
 
       {/* action bar */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '10px 20px', borderBottom: '1px solid var(--border)', flexShrink: 0, flexWrap: 'wrap' }}>
@@ -634,8 +611,8 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
         <div style={{ flex: 1 }} />
         {message && <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{message}</span>}
         <button
-          className={'btn btn-sm' + (aiWorking ? ' btn-primary' : '')}
-          style={aiWorking ? { boxShadow: '0 0 0 3px var(--ember-tint), 0 6px 18px var(--ember-tint-strong)' } : undefined}
+          className={'btn btn-sm' + (aiWorking ? ' btn-accent' : '')}
+          style={aiWorking ? { boxShadow: '0 0 0 3px var(--ember-tint)' } : undefined}
           onClick={doAiOrganize}
           disabled={aiWorking}
           aria-busy={aiWorking}
@@ -651,14 +628,14 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
       </div>
 
       {error && (
-        <div style={{ padding: '6px 20px', color: 'var(--red)', fontSize: 'var(--text-label)', background: 'rgba(219,90,64,.06)', flexShrink: 0 }}>{error}</div>
+        <Callout tone="error" style={{ margin: '8px 20px 0', flexShrink: 0 }}>{error}</Callout>
       )}
 
       {/* body: folder sidebar + file grid */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', minHeight: 0 }}>
 
         {/* folder sidebar */}
-        <div style={{ width: 245, flexShrink: 0, borderRight: '1px solid var(--border)', overflowY: 'auto', padding: '10px 6px' }}>
+        <div style={{ width: 224, flexShrink: 0, borderRight: '1px solid var(--border)', overflowY: 'auto', padding: '10px 6px' }}>
           <div style={{ padding: '0 2px 10px', marginBottom: 8, borderBottom: '1px solid var(--border)' }}>
             <div className="search" style={{ width: '100%', padding: '5px 7px 5px 9px' }}>
               <Icon name={aiSearching ? 'brain' : 'search'} size={14} style={aiSearching || searching ? { color: 'var(--ember)' } : undefined} />
@@ -713,7 +690,7 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
                 {newFolderNameError && <div style={{ marginTop: 5, color: 'var(--red)', fontSize: 'var(--text-caption)' }}>{newFolderNameError}</div>}
               </div>
               <div style={{ display: 'flex', gap: 4, marginTop: 5 }}>
-                <button className="btn btn-sm btn-primary" style={{ flex: 1, fontSize: 'var(--text-caption)' }} onClick={doCreateFolder} disabled={!newFolderName.trim() || Boolean(newFolderNameError)}>确认</button>
+                <button className="btn btn-sm btn-accent" style={{ flex: 1, fontSize: 'var(--text-caption)' }} onClick={doCreateFolder} disabled={!newFolderName.trim() || Boolean(newFolderNameError)}>确认</button>
                 <button className="btn btn-sm" style={{ flex: 1, fontSize: 'var(--text-caption)' }} onClick={() => setCreatingFolder(null)}>取消</button>
               </div>
             </div>
@@ -722,7 +699,7 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
 
         {/* file area */}
         <div
-          style={{ flex: 1, overflowY: 'auto', padding: '14px 16px', background: dragOver ? 'rgba(232,119,46,.04)' : 'transparent', transition: 'background .15s', position: 'relative' }}
+          style={{ flex: 1, overflowY: 'auto', padding: '14px 16px', background: dragOver ? 'var(--ember-tint)' : 'transparent', transition: 'background .15s', position: 'relative' }}
           onDragOver={e => { e.preventDefault(); setDragOver(true); }}
           onDragLeave={() => setDragOver(false)}
           onDrop={e => { e.preventDefault(); setDragOver(false); if (e.dataTransfer.files?.length) handleFiles(e.dataTransfer.files); }}
@@ -775,7 +752,7 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
           )}
 
           {dragOver && (
-            <div style={{ position: 'absolute', inset: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', background: 'rgba(232,119,46,.06)', borderRadius: 10, border: '2px dashed var(--ember)', fontSize: 'var(--text-title)', color: 'var(--ember)', fontWeight: 600 }}>
+            <div style={{ position: 'absolute', inset: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none', background: 'var(--ember-tint)', borderRadius: 10, border: '2px dashed var(--ember)', fontSize: 'var(--text-title)', color: 'var(--ember-text)', fontWeight: 600 }}>
               松开鼠标上传文件
             </div>
           )}
@@ -784,39 +761,49 @@ function MaterialsPanel({ projectId }: { projectId: string }) {
 
       {/* rename folder modal */}
       {renamingFolder && (
-        <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 220 }}>
-          <div style={{ width: 340, background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', padding: '20px 24px' }} onClick={e => e.stopPropagation()}>
-            <div style={{ fontWeight: 600, marginBottom: 12 }}>重命名文件夹</div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <input autoFocus value={renameName} onChange={e => setRenameName(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') doRenameFolder(); if (e.key === 'Escape') setRenamingFolder(null); }} />
-              {renameFolderNameError && <div style={{ marginTop: 5, color: 'var(--red)', fontSize: 'var(--text-caption)' }}>{renameFolderNameError}</div>}
-            </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <Modal
+          title="重命名文件夹"
+          icon="edit"
+          width={360}
+          onClose={() => setRenamingFolder(null)}
+          footer={
+            <>
               <button className="btn btn-sm" onClick={() => setRenamingFolder(null)}>取消</button>
               <button className="btn btn-sm btn-primary" onClick={doRenameFolder} disabled={!renameName.trim() || Boolean(renameFolderNameError)}>确认</button>
-            </div>
+            </>
+          }
+        >
+          <div className="field">
+            <label>文件夹名称</label>
+            <input autoFocus value={renameName} onChange={e => setRenameName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') doRenameFolder(); }} />
+            {renameFolderNameError && <div style={{ marginTop: 5, color: 'var(--red-text)', fontSize: 'var(--text-caption)' }}>{renameFolderNameError}</div>}
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* create subfolder modal */}
       {creatingFolder !== null && creatingFolder.parentId !== null && (
-        <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 220 }}>
-          <div style={{ width: 340, background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', padding: '20px 24px' }} onClick={e => e.stopPropagation()}>
-            <div style={{ fontWeight: 600, marginBottom: 12 }}>新建子文件夹</div>
-            <div className="field" style={{ marginBottom: 12 }}>
-              <input autoFocus placeholder="文件夹名称" value={newFolderName}
-                onChange={e => setNewFolderName(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') doCreateFolder(); if (e.key === 'Escape') setCreatingFolder(null); }} />
-              {newFolderNameError && <div style={{ marginTop: 5, color: 'var(--red)', fontSize: 'var(--text-caption)' }}>{newFolderNameError}</div>}
-            </div>
-            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+        <Modal
+          title="新建子文件夹"
+          icon="folderPlus"
+          width={360}
+          onClose={() => setCreatingFolder(null)}
+          footer={
+            <>
               <button className="btn btn-sm" onClick={() => setCreatingFolder(null)}>取消</button>
               <button className="btn btn-sm btn-primary" onClick={doCreateFolder} disabled={!newFolderName.trim() || Boolean(newFolderNameError)}>创建</button>
-            </div>
+            </>
+          }
+        >
+          <div className="field">
+            <label>文件夹名称</label>
+            <input autoFocus placeholder="文件夹名称" value={newFolderName}
+              onChange={e => setNewFolderName(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter') doCreateFolder(); }} />
+            {newFolderNameError && <div style={{ marginTop: 5, color: 'var(--red-text)', fontSize: 'var(--text-caption)' }}>{newFolderNameError}</div>}
           </div>
-        </div>
+        </Modal>
       )}
 
       {movingFile && <MoveFileModal file={movingFile} folders={folders} onMove={doMoveFile} onClose={() => setMovingFile(null)} />}
@@ -882,12 +869,12 @@ function SpecCard({ spec, onEdit, onDelete, onInjection }: {
     <div
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      style={{ background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 10, padding: '11px 14px', position: 'relative' }}
+      style={{ background: 'var(--bg-2)', border: '1px solid var(--border)', borderRadius: 12, padding: '12px 14px', position: 'relative' }}
     >
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 'var(--text-control)', fontWeight: 600, color: 'var(--text-1)' }}>{spec.title}</span>
+            <span style={{ fontSize: 'var(--text-control)', fontWeight: 600, color: 'var(--text)' }}>{spec.title}</span>
             <span className={`chip ${isFile ? 'amber' : ''}`} style={{ fontSize: 'var(--text-micro)' }}>
               <Icon name={isFile ? 'file' : 'box'} size={9} />{isFile ? '文件' : 'DB'}
             </span>
@@ -968,31 +955,37 @@ function SpecEditModal({ spec, category, projectId, onSave, onClose }: {
   const catMeta = SPEC_CATEGORIES.find(c => c.id === cat)!;
 
   return (
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 220 }}>
-      <div style={{ width: 560, maxHeight: '86vh', overflowY: 'auto', background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 18, boxShadow: 'var(--shadow-lg)', padding: '22px 24px' }} onClick={e => e.stopPropagation()}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-          <div className="eyebrow" style={{ fontSize: 'var(--text-control)' }}>
-            <span className="en">{catMeta.label.toUpperCase()}</span>
-            <span className="cn"> · {spec ? (isFile ? '编辑文件规格' : '编辑规格') : '新增规格'}</span>
-          </div>
-          <button className="icon-btn" onClick={onClose}><Icon name="x" size={16} /></button>
+    <Modal
+      title={`${catMeta.label} · ${spec ? (isFile ? '编辑文件规格' : '编辑规格') : '新增规格'}`}
+      icon="layers"
+      width={560}
+      busy={saving}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn btn-sm" onClick={onClose} disabled={saving}>取消</button>
+          <button className="btn btn-sm btn-primary" onClick={save} disabled={saving || loading || !title.trim()}>
+            {saving ? '保存中…' : '保存'}
+          </button>
+        </>
+      }
+    >
+      {err && <Callout tone="error" style={{ marginBottom: 12 }}>{err}</Callout>}
+      {isFile && (
+        <div style={{ fontSize: 'var(--text-micro)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginBottom: 12 }}>
+          <Icon name="file" size={10} /> .autoforge/{spec?.rel_path} · 保存将写回此文件
         </div>
-        {err && <div style={{ color: 'var(--red)', fontSize: 'var(--text-label)', marginBottom: 12, padding: '6px 10px', background: 'rgba(219,90,64,.08)', borderRadius: 6 }}>{err}</div>}
-        {isFile && (
-          <div style={{ fontSize: 'var(--text-micro)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)', marginBottom: 12 }}>
-            <Icon name="file" size={10} /> .autoforge/{spec?.rel_path} · 保存将写回此文件
-          </div>
-        )}
-        <div className="field" style={{ marginBottom: 14 }}>
-          <label>标题</label>
-          <input autoFocus={!isFile} placeholder="简短的规格名称" value={title} onChange={e => setTitle(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); if (e.key === 'Escape') onClose(); }} />
-        </div>
-        <div className="field" style={{ marginBottom: 14 }}>
-          <label>描述 <span style={{ fontWeight: 400, color: 'var(--text-faint)', fontSize: 'var(--text-caption)' }}>（清单/工具里展示的一句话摘要）</span></label>
-          <input placeholder="一句话说明这条规格是关于什么的" value={description} onChange={e => setDesc(e.target.value)} />
-        </div>
-        <div className="field" style={{ marginBottom: 14 }}>
+      )}
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>标题</label>
+        <input autoFocus={!isFile} placeholder="简短的规格名称" value={title} onChange={e => setTitle(e.target.value)}
+          onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save(); }} />
+      </div>
+      <div className="field" style={{ marginBottom: 14 }}>
+        <label>描述 <span style={{ fontWeight: 400, color: 'var(--text-3)', fontSize: 'var(--text-caption)' }}>（清单/工具里展示的一句话摘要）</span></label>
+        <input placeholder="一句话说明这条规格是关于什么的" value={description} onChange={e => setDesc(e.target.value)} />
+      </div>
+      <div className="field" style={{ marginBottom: 14 }}>
           <label>分类</label>
           <div className="seg" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
             {SPEC_CATEGORIES.map(c => (
@@ -1011,19 +1004,12 @@ function SpecEditModal({ spec, category, projectId, onSave, onClose }: {
           </div>
           <span style={{ fontSize: 'var(--text-micro)', color: 'var(--text-faint)', marginTop: 5 }}>{INJECTION_META.find(m => m.id === injection)?.hint}</span>
         </div>
-        <div className="field" style={{ marginBottom: 20 }}>
-          <label>内容 <span style={{ fontWeight: 400, color: 'var(--text-faint)', fontSize: 'var(--text-caption)' }}>（{catMeta.hint}）</span></label>
+        <div className="field">
+          <label>内容 <span style={{ fontWeight: 400, color: 'var(--text-3)', fontSize: 'var(--text-caption)' }}>（{catMeta.hint}）</span></label>
           <textarea rows={isFile ? 12 : 5} placeholder={loading ? '读取文件中…' : '具体约束说明…'} value={content} onChange={e => setContent(e.target.value)} disabled={loading}
             style={{ resize: 'vertical', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-label)' }} />
         </div>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-          <button className="btn btn-sm" onClick={onClose}>取消</button>
-          <button className="btn btn-sm btn-primary" onClick={save} disabled={saving || loading || !title.trim()}>
-            {saving ? '保存中…' : '保存'}
-          </button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
@@ -1118,7 +1104,7 @@ function SpecPanel({ projectId }: { projectId: string }) {
       </div>
 
       {error && (
-        <div style={{ padding: '6px 20px', color: 'var(--red)', fontSize: 'var(--text-label)', background: 'rgba(219,90,64,.06)', flexShrink: 0 }}>{error}</div>
+        <Callout tone="error" style={{ margin: '8px 20px 0', flexShrink: 0 }}>{error}</Callout>
       )}
 
       {/* body: category sidebar + spec list */}
@@ -1132,11 +1118,11 @@ function SpecPanel({ projectId }: { projectId: string }) {
             return (
               <button key={cat.id} onClick={() => setActive(cat.id)}
                 className="btn btn-sm"
-                style={{ justifyContent: 'flex-start', gap: 7, background: active ? 'var(--ember-tint)' : 'transparent', color: active ? 'var(--ember)' : 'var(--text-2)', border: 'none', padding: '6px 10px' }}
+                style={{ justifyContent: 'flex-start', gap: 7, background: active ? 'var(--ember-tint)' : 'transparent', color: active ? 'var(--ember-text)' : 'var(--text-2)', border: 'none', padding: '6px 10px' }}
               >
                 <Icon name={cat.icon as any} size={13} style={{ flexShrink: 0 }} />
                 <span style={{ flex: 1, textAlign: 'left' }}>{cat.label}</span>
-                {count > 0 && <span style={{ fontSize: 'var(--text-micro)', color: active ? 'var(--ember)' : 'var(--text-faint)', background: active ? 'rgba(232,119,46,.15)' : 'var(--bg-3)', borderRadius: 8, padding: '1px 6px' }}>{count}</span>}
+                {count > 0 && <span style={{ fontSize: 'var(--text-micro)', color: active ? 'var(--ember-text)' : 'var(--text-faint)', background: active ? 'var(--ember-tint-strong)' : 'var(--bg-3)', borderRadius: 8, padding: '1px 6px' }}>{count}</span>}
               </button>
             );
           })}
@@ -1317,7 +1303,7 @@ function ConfigPanel({ project, onSaved }: { project: Project; onSaved: () => vo
       </div>
 
       {error && (
-        <div style={{ padding: '6px 20px', color: 'var(--red)', fontSize: 'var(--text-label)', background: 'rgba(219,90,64,.06)', flexShrink: 0 }}>{error}</div>
+        <Callout tone="error" style={{ margin: '8px 20px 0', flexShrink: 0 }}>{error}</Callout>
       )}
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '18px 22px' }}>
@@ -1476,18 +1462,18 @@ function ProjectNavItem({ project, active, onClick }: {
       style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3, padding: '9px 12px' }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
-        <div style={{ width: 26, height: 26, borderRadius: 7, background: active ? 'var(--ember)' : 'var(--bg-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-label)', fontWeight: 800, color: active ? '#fff' : 'var(--text-3)', flexShrink: 0, fontFamily: 'var(--font-display)' }}>
+        <div style={{ width: 26, height: 26, borderRadius: 7, background: active ? 'var(--ember)' : 'var(--bg-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-label)', fontWeight: 800, color: active ? 'var(--on-ember)' : 'var(--text-3)', flexShrink: 0, fontFamily: 'var(--font-display)' }}>
           {project.name[0]}
         </div>
         <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'var(--text-body)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-          {project.is_default && <Icon name="star" size={12} style={{ color: 'var(--ember)', flexShrink: 0 }} />}
+          {project.is_default && <Icon name="star" size={12} style={{ color: 'var(--ember-text)', flexShrink: 0 }} />}
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{project.name}</span>
         </span>
         <span className={'chip ' + (project.status === 'active' ? 'green' : '')} style={{ fontSize: 'var(--text-micro)', padding: '1px 5px', flexShrink: 0 }}>
           {project.status === 'active' ? '启用' : '停用'}
         </span>
       </div>
-      <div style={{ paddingLeft: 34, fontSize: 'var(--text-caption)', color: active ? 'var(--ember-soft)' : 'var(--text-faint)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
+      <div style={{ paddingLeft: 34, fontSize: 'var(--text-caption)', color: active ? 'var(--ember-text)' : 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
         {project.description || project.slug}
       </div>
     </div>
@@ -1611,14 +1597,14 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
   return (
     <div className="content">
       {/* top bar */}
-      <div className="audit-top" style={{ height: 56 }}>
+      <div className="audit-top">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
           <span className="en">PROJECTS</span><span className="cn">· 项目管理</span>
         </div>
         <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={openRecycle} title="回收站：已归档项目可恢复或彻底删除">
           <Icon name="trash" size={14} />回收站
         </button>
-        <button className="btn btn-primary btn-sm" onClick={() => setShowCreate(true)}>
+        <button className={'btn btn-sm ' + (projects.length === 0 ? 'btn-primary' : 'btn-accent')} onClick={() => setShowCreate(true)}>
           <Icon name="plus" size={14} />新建项目
         </button>
       </div>
@@ -1627,16 +1613,16 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
       <div className="set-wrap">
 
         {/* left: project list */}
-        <div className="set-nav" style={{ width: 220, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+        <div className="set-nav scroll" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           {error && (
-            <div style={{ fontSize: 'var(--text-caption)', color: 'var(--red)', padding: '6px 10px', margin: '0 0 6px' }}>{error}</div>
+            <div style={{ fontSize: 'var(--text-caption)', color: 'var(--red-text)', padding: '6px 10px', margin: '0 0 6px' }}>{error}</div>
           )}
           {loading ? (
-            <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-faint)', padding: '12px 12px' }}>加载中…</div>
+            <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', padding: '12px 12px' }}>加载中…</div>
           ) : projects.length === 0 ? (
             <div style={{ padding: '24px 12px', textAlign: 'center' }}>
               <div className="empty-line" style={{ marginBottom: 10 }}>暂无项目</div>
-              <button className="btn btn-sm btn-primary" onClick={() => setShowCreate(true)}>
+              <button className="btn btn-sm" onClick={() => setShowCreate(true)}>
                 <Icon name="plus" size={12} />新建项目
               </button>
             </div>
@@ -1652,13 +1638,13 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
           {selectedProject ? (
             <>
               {/* project header */}
-              <div style={{ padding: '14px 24px 0', flexShrink: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--ember)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-heading)', fontWeight: 800, color: '#fff', fontFamily: 'var(--font-display)', flexShrink: 0 }}>
+              <div style={{ padding: '14px 24px 12px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
+                  <div style={{ width: 42, height: 42, borderRadius: 12, background: 'var(--ember)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-heading)', fontWeight: 800, color: 'var(--on-ember)', fontFamily: 'var(--font-display)', flexShrink: 0 }}>
                     {selectedProject.name[0]}
                   </div>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span style={{ fontSize: 'var(--text-section)', fontWeight: 700 }}>{selectedProject.name}</span>
                       <span className={'chip ' + (selectedProject.status === 'active' ? 'green' : '')} style={{ fontSize: 'var(--text-micro)', padding: '1px 7px' }}>
                         {selectedProject.status === 'active' ? '启用中' : '已停用'}
@@ -1669,14 +1655,14 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)', marginTop: 2 }}>
+                    <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {selectedProject.repo_path || '仓库路径未配置'}
                     </div>
                   </div>
-                  <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <button
                       className="btn btn-sm"
-                      style={selectedProject.is_default ? { color: 'var(--ember)' } : undefined}
+                      style={selectedProject.is_default ? { color: 'var(--ember-text)' } : undefined}
                       onClick={() => doSetDefault(selectedProject)}
                       title={selectedProject.is_default ? '取消默认项目' : '设为默认项目，其他页面将优先显示'}
                     >
@@ -1693,27 +1679,22 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
                     <button className="btn btn-sm" onClick={() => setEditProject(selectedProject)}>
                       <Icon name="edit" size={13} />编辑
                     </button>
-                    <button className="btn btn-sm" style={{ color: 'var(--red)' }} onClick={() => setDeleteTarget(selectedProject)} title="归档项目（移入回收站，数据保留）">
+                    <button className="btn btn-sm" style={{ color: 'var(--red-text)' }} onClick={() => setDeleteTarget(selectedProject)} title="归档项目（移入回收站，数据保留）">
                       <Icon name="trash" size={13} />归档
                     </button>
                   </div>
                 </div>
 
-                {/* tabs */}
-                <div style={{ display: 'flex', gap: 2, borderBottom: '1px solid var(--border)' }}>
+                {/* tabs (DESIGN.md: .seg replaces underline tabs) */}
+                <div className="seg" style={{ flexWrap: 'wrap' }}>
                   {([['info', '基本信息', 'sliders'], ['materials', '物料库', 'folder'], ['intake', '需求入口', 'inbox'], ['spec', '规格', 'layers'], ['config', '运行配置', 'cpu']] as const).map(([id, label, ic]) => (
                     <button
                       key={id}
+                      className={activeTab === id ? 'on' : ''}
                       onClick={() => setActiveTab(id as Tab)}
-                      style={{
-                        background: 'none', border: 'none', padding: '7px 14px', cursor: 'pointer',
-                        fontSize: 'var(--text-control)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6,
-                        color: activeTab === id ? 'var(--ember)' : 'var(--text-3)',
-                        borderBottom: activeTab === id ? '2px solid var(--ember)' : '2px solid transparent',
-                        marginBottom: -1, transition: 'color .15s',
-                      }}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     >
-                      <Icon name={ic} size={14} />{label}
+                      <Icon name={ic} size={13} />{label}
                     </button>
                   ))}
                 </div>
@@ -1761,37 +1742,31 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
         />
       )}
       {showRecycle && (
-        <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', backdropFilter: 'blur(3px)', display: 'grid', placeItems: 'center', zIndex: 230 }}>
-          <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '20px 22px', width: 560, maxHeight: '76vh', display: 'flex', flexDirection: 'column', boxShadow: 'var(--shadow-lg)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-label)', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--text-3)' }}>回收站 · 已归档项目</span>
-              <button className="icon-btn" style={{ marginLeft: 'auto', width: 30, height: 30 }} onClick={() => setShowRecycle(false)} aria-label="关闭"><Icon name="x" size={15} /></button>
-            </div>
-            <p style={{ margin: '0 0 14px', fontSize: 'var(--text-caption)', color: 'var(--text-faint)', lineHeight: 'var(--leading-relaxed)' }}>
-              归档项目保留全部数据。重新添加同一仓库会按 <code style={{ fontFamily: 'var(--font-mono)' }}>.autoforge/project.json</code> 身份锚自动挂回；也可在此恢复或彻底删除。
-            </p>
-            <div style={{ overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {archived.length === 0 ? (
-                <div className="empty" style={{ padding: '28px 0' }}><Icon name="trash" size={28} style={{ opacity: .3 }} /><div>回收站为空</div></div>
-              ) : archived.map(p => (
-                <div key={p.id} className="panel" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px' }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 'var(--text-control)', fontWeight: 600 }}>{p.name}</div>
-                    <div style={{ fontSize: 'var(--text-micro)', color: 'var(--text-faint)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                      {p.repo_path || '仓库路径未配置'}{p.archived_at ? ` · 归档于 ${fmtFull(p.archived_at)}` : ''}
-                    </div>
+        <Modal title="回收站 · 已归档项目" icon="trash" width={560} onClose={() => setShowRecycle(false)}>
+          <p style={{ margin: '0 0 14px', fontSize: 'var(--text-caption)', color: 'var(--text-3)', lineHeight: 'var(--leading-relaxed)' }}>
+            归档项目保留全部数据。重新添加同一仓库会按 <code style={{ fontFamily: 'var(--font-mono)' }}>.autoforge/project.json</code> 身份锚自动挂回；也可在此恢复或彻底删除。
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {archived.length === 0 ? (
+              <div className="empty" style={{ padding: '28px 0' }}><Icon name="trash" size={28} style={{ opacity: .3 }} /><div>回收站为空</div></div>
+            ) : archived.map(p => (
+              <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', background: 'var(--bg-3)', border: '1px solid var(--border)', borderRadius: 12 }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 'var(--text-control)', fontWeight: 600 }}>{p.name}</div>
+                  <div style={{ fontSize: 'var(--text-micro)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {p.repo_path || '仓库路径未配置'}{p.archived_at ? ` · 归档于 ${fmtFull(p.archived_at)}` : ''}
                   </div>
-                  <button className="btn btn-sm" disabled={recycleBusy} onClick={() => doRestore(p)} title="恢复到在用项目列表">
-                    <Icon name="refresh" size={13} />恢复
-                  </button>
-                  <button className="btn btn-sm" style={{ color: 'var(--red)' }} disabled={recycleBusy} onClick={() => setPurgeTarget(p)} title="彻底删除，不可恢复">
-                    <Icon name="trash" size={13} />彻底删除
-                  </button>
                 </div>
-              ))}
-            </div>
+                <button className="btn btn-sm" disabled={recycleBusy} onClick={() => doRestore(p)} title="恢复到在用项目列表">
+                  <Icon name="refresh" size={13} />恢复
+                </button>
+                <button className="btn btn-sm btn-danger" disabled={recycleBusy} onClick={() => setPurgeTarget(p)} title="彻底删除，不可恢复">
+                  <Icon name="trash" size={13} />彻底删除
+                </button>
+              </div>
+            ))}
           </div>
-        </div>
+        </Modal>
       )}
       {purgeTarget && (
         <ConfirmModal

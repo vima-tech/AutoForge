@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, Fragment } from 'react';
 import { listen } from '@tauri-apps/api/event';
-import { createPortal } from 'react-dom';
 import Icon from '../components/Icon';
+import Modal, { ConfirmDialog } from '../components/Modal';
+import Callout from '../components/Callout';
 import { Avatar } from '../components/Avatar';
 import { refreshAgents } from '../agents-store';
 import Select from '../components/Select';
@@ -70,26 +71,24 @@ function Switch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
 }
 
 function ConfirmModal({ msg, onOk, onCancel }: { msg: string; onOk: () => void; onCancel: () => void }) {
-  return createPortal(
-    <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', display: 'grid', placeItems: 'center', zIndex: 9999 }}>
-      <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '22px 24px', width: 360, boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-        <p style={{ margin: '0 0 20px', fontSize: 'var(--text-body)', lineHeight: 'var(--leading-relaxed)' }}>{msg}</p>
-        <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
-          <button className="btn" onClick={onCancel}>取消</button>
-          <button className="btn btn-danger" onClick={onOk}>确认删除</button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <ConfirmDialog
+      title="确认删除"
+      message={msg}
+      confirmLabel="确认删除"
+      danger
+      onConfirm={onOk}
+      onCancel={onCancel}
+    />
   );
 }
 
 const llmColor = (apiSpec: string) => {
   const p = (apiSpec || '').toLowerCase();
-  if (p.includes('anthropic')) return '#8b7ad8';
-  if (p.includes('openai')) return '#4f8ed1';
-  if (p.includes('ollama')) return '#4f9d6b';
-  return '#e8772e';
+  if (p.includes('anthropic')) return 'var(--violet)';
+  if (p.includes('openai')) return 'var(--blue)';
+  if (p.includes('ollama')) return 'var(--green)';
+  return 'var(--ember)';
 };
 
 const API_SPEC_LABEL: Record<string, string> = {
@@ -252,7 +251,7 @@ function LLMSettings() {
                 <div className="cfg-name">{v('name')}</div>
                 <div className="cfg-sub">{API_SPEC_LABEL[v('api_spec')] ?? v('api_spec')} · {v('model')}</div>
               </div>
-              {c.is_default && <span className="chip ember" title="未显式绑定 LLM 的角色会回落到此默认配置">★ 默认</span>}
+              {c.is_default && <span className="chip ember" title="未显式绑定 LLM 的角色会回落到此默认配置"><Icon name="star" size={11} />默认</span>}
               <span className={'chip ' + (c.enabled ? 'green' : '')}>{c.enabled ? '● 已启用' : '未启用'}</span>
               <Icon name={exp === c.id ? 'chevDown' : 'chevRight'} size={18} style={{ color: 'var(--text-3)', marginLeft: 4 }} />
             </div>
@@ -307,7 +306,7 @@ function LLMSettings() {
                       <button className="btn btn-sm" onClick={() => testConn(c.id)} disabled={testing === c.id}>
                         <Icon name="zap" size={13} />{testing === c.id ? '测试中…' : '测试连接'}
                       </button>
-                      <button className="btn btn-sm btn-primary" onClick={() => save(c.id)} disabled={Object.keys(d).length === 0 || saving === c.id}>
+                      <button className="btn btn-sm btn-accent" onClick={() => save(c.id)} disabled={Object.keys(d).length === 0 || saving === c.id}>
                         <Icon name="check" size={13} />{saving === c.id ? '保存中…' : '保存'}
                       </button>
                     </div>
@@ -700,7 +699,7 @@ function ToolsSettings() {
             </div>
           </div>
           <div className="field full" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <button className="btn btn-primary" disabled={busy} onClick={save}><Icon name="check" size={14} />保存工具配置</button>
+            <button className="btn btn-accent" disabled={busy} onClick={save}><Icon name="check" size={14} />保存工具配置</button>
             {status && <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>{status}</span>}
           </div>
           <div className="field full">
@@ -773,7 +772,7 @@ function OpenDesignSettingsCard() {
             onChange={e => setOd(o => ({ ...o, url: e.target.value }))} />
         </div>
         <div className="field full" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <button className="btn btn-primary" disabled={busy} onClick={save}><Icon name="check" size={14} />保存 OpenDesign 配置</button>
+          <button className="btn btn-accent" disabled={busy} onClick={save}><Icon name="check" size={14} />保存 OpenDesign 配置</button>
           <button className="btn" onClick={viewLog}><Icon name="file" size={14} />查看启动日志</button>
           {status && <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>{status}</span>}
         </div>
@@ -849,7 +848,7 @@ function McpServers() {
         if (!mapIsEmpty(m)) {
           updated = await updateMcpServer(id, { capability_map_json: m });
           setAdvExp(prev => new Set(prev).add(id));
-          setTest(t => ({ ...t, [id]: '✓ 已按约定发现并填入能力映射' }));
+          setTest(t => ({ ...t, [id]: '已按约定发现并填入能力映射' }));
         }
       }
       setServers(ss => ss.map(s => s.id === id ? updated : s));
@@ -870,7 +869,7 @@ function McpServers() {
     setBusy(id); setTest(t => ({ ...t, [id]: '连接中…' }));
     try {
       const tools = await testMcpConnection(id);
-      setTest(t => ({ ...t, [id]: tools.length ? `✓ 发现 ${tools.length} 个工具：${tools.join(', ')}` : '✓ 已连接，但无工具' }));
+      setTest(t => ({ ...t, [id]: tools.length ? `已连接 · 发现 ${tools.length} 个工具：${tools.join(', ')}` : '已连接，但无工具' }));
       // 适用于编码 Agent 且能力映射未填写：按约定发现并填入草稿（供检查后保存）。
       const sv = servers.find(x => x.id === id); const dr = drafts[id] ?? {};
       const forCodeNow = Boolean(dr.for_code_agent ?? sv?.for_code_agent ?? false);
@@ -883,7 +882,7 @@ function McpServers() {
           setTest(t => ({ ...t, [id]: (t[id] ?? '') + '　·　已按约定填入能力映射，检查后保存生效' }));
         }
       }
-    } catch (e) { setTest(t => ({ ...t, [id]: '✗ ' + String(e) })); }
+    } catch (e) { setTest(t => ({ ...t, [id]: '连接失败：' + String(e) })); }
     finally { setBusy(null); }
   };
 
@@ -902,7 +901,7 @@ function McpServers() {
         return (
           <div className="cfg-card" key={s.id} style={{ padding: exp === s.id ? '13px 16px' : '8px 12px', marginBottom: 6, ...(exp === s.id ? { borderColor: 'var(--ember-tint-strong)' } : {}) }}>
             <div className="cfg-top" onClick={() => setExp(exp === s.id ? null : s.id)} style={{ cursor: 'pointer', gap: 10 }}>
-              <div className="cfg-logo" style={{ background: 'var(--blue, #4f8ed1)', width: 28, height: 28 }}><Icon name="zap" size={15} /></div>
+              <div className="cfg-logo" style={{ background: 'var(--blue)', width: 28, height: 28 }}><Icon name="zap" size={15} /></div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div className="cfg-name cfg-name-line"><span className="cfg-name-text">{String(val(s, d, 'name') ?? '')}</span>
                   <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', color: 'var(--text-faint)', marginLeft: 6 }}>{transport.toUpperCase()}</span>
@@ -985,7 +984,7 @@ function McpServers() {
                       return (
                         <button key={a.id} className={'filter-chip' + (on ? ' on' : '')}
                           onClick={() => toggleAgent(s, d, a.id)}>
-                          {on ? '✓ ' : ''}{a.name}
+                          {on && <Icon name="check" size={11} />}{a.name}
                         </button>
                       );
                     })}
@@ -996,7 +995,7 @@ function McpServers() {
                   <span style={{ fontSize: 'var(--text-control)', color: 'var(--text-2)', flex: 1 }}>启用此 server</span>
                   <button className="btn btn-sm btn-danger" onClick={() => setConfirmDel(s.id)}><Icon name="trash" size={13} />删除</button>
                   <button className="btn btn-sm" disabled={busy === s.id} onClick={() => runTest(s.id)}><Icon name="zap" size={13} />测试连接</button>
-                  <button className="btn btn-sm btn-primary" disabled={busy === s.id} onClick={() => save(s.id)}><Icon name="check" size={13} />保存</button>
+                  <button className="btn btn-sm btn-accent" disabled={busy === s.id} onClick={() => save(s.id)}><Icon name="check" size={13} />保存</button>
                 </div>
                 {test[s.id] && (
                   <div className="field full"><span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', wordBreak: 'break-all' }}>{test[s.id]}</span></div>
@@ -1200,7 +1199,7 @@ function CustomAgents({ onChanged }: { onChanged: () => void }) {
                     </span>
                   )}
                   <button className="btn btn-sm btn-danger" onClick={() => setConfirmDel(a.id)}><Icon name="trash" size={13} />删除</button>
-                  <button className="btn btn-sm btn-primary" onClick={() => save(a.id)} disabled={Object.keys(d).length === 0}>
+                  <button className="btn btn-sm btn-accent" onClick={() => save(a.id)} disabled={Object.keys(d).length === 0}>
                     <Icon name="check" size={13} />保存
                   </button>
                 </div>
@@ -1342,7 +1341,7 @@ function RoleSlotCard({ slot, llms, onApply }: {
             <textarea className="mono" rows={4} value={supplement} onChange={e => setSupplement(e.target.value)}
               placeholder={mode === 'append' ? '例如：输出务必使用简体中文；遵守项目 DESIGN.md…' : '完全自定义该角色的系统提示词'} />
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
-              <button className="btn btn-sm btn-primary" disabled={busy || !dirty} onClick={() => apply({ supplement })}>
+              <button className="btn btn-sm btn-accent" disabled={busy || !dirty} onClick={() => apply({ supplement })}>
                 <Icon name="check" size={13} />保存提示词
               </button>
             </div>
@@ -1436,7 +1435,7 @@ function EmbeddingConfigCard() {
               onChange={e => setForm(f => ({ ...f, api_key: e.target.value }))} />
           </div>
           <div className="field full" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-            <button className="btn btn-primary" disabled={busy} onClick={save}><Icon name="check" size={14} />保存 Embedding</button>
+            <button className="btn btn-accent" disabled={busy} onClick={save}><Icon name="check" size={14} />保存 Embedding</button>
             {status && <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>{status}</span>}
           </div>
         </div>
@@ -1597,7 +1596,7 @@ function RolesPage() {
   const [showCustom, setShowCustom] = useState(false);
   const onChanged = () => setBump(b => b + 1);
   return (
-    <div className="set-inner rise">
+    <div className="set-inner set-inner-wide rise">
       <div className="set-h">角色 Agent</div>
       <div className="set-desc">两层模型：角色即 Agent。系统角色自带专业内置提示词，选 LLM 即可启用，可"内置+补充"或自定义；对话角色用于群聊/私聊，可自由创建。</div>
       <RoleCardsSection onChanged={onChanged} />
@@ -1630,6 +1629,7 @@ function CodeAgentSettings() {
   const [auth, setAuth] = useState<Record<string, CodeAgentProbe | null | 'loading'>>({});
   const [loading, setLoading] = useState(true);
   const [msg, setMsg] = useState('');
+  const [confirmDelAgent, setConfirmDelAgent] = useState<CodeAgentT | null>(null);
   // 默认全部折叠，只显示头部摘要；点击头部展开编辑。
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const toggleExpand = (id: string) => setExpanded(prev => {
@@ -1684,9 +1684,14 @@ function CodeAgentSettings() {
 
   const makeDefault = async (id: string) => { await setDefaultCodeAgent(id); load(); };
 
-  const remove = async (a: CodeAgentT) => {
-    if (!confirm(`删除代码 Agent「${a.label}」？引用它的项目将回落全局默认。`)) return;
-    try { await deleteCodeAgent(a.id); load(); } catch (e) { setMsg(String(e)); }
+  const remove = (a: CodeAgentT) => {
+    setConfirmDelAgent(a);
+  };
+  const doRemove = async () => {
+    if (!confirmDelAgent) return;
+    const target = confirmDelAgent;
+    setConfirmDelAgent(null);
+    try { await deleteCodeAgent(target.id); load(); } catch (e) { setMsg(String(e)); }
   };
 
   // probeModel=true 时额外用配置的模型发极小 prompt 验证模型本身可用（慢几秒）；
@@ -1785,7 +1790,7 @@ function CodeAgentSettings() {
                   <Switch on={d.enabled} onToggle={() => setDraft(a.id, { enabled: !d.enabled })} />
                   <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-2)' }}>启用</span>
                 </div>
-                <button className="btn btn-primary btn-sm" onClick={() => save(a)}><Icon name="check" size={13} />保存</button>
+                <button className="btn btn-accent btn-sm" onClick={() => save(a)}><Icon name="check" size={13} />保存</button>
                 <button className="btn btn-sm" disabled={loadingA} onClick={() => checkAuth(a.id, true)}
                   title="验证 CLI 工具就绪，并用配置的模型发一个极小 prompt 确认模型可用（慢几秒、消耗极少量 token）">
                   <Icon name="shield" size={13} />{loadingA ? '检测中…' : '检测可用性'}</button>
@@ -1793,7 +1798,7 @@ function CodeAgentSettings() {
               </div>
               {probe?.detail && (
                 <div className="field full" style={{ marginTop: -4 }}>
-                  <span style={{ fontSize: 'var(--text-caption)', color: probe.model === false ? 'var(--red)' : 'var(--text-faint)', fontFamily: 'var(--font-mono)', wordBreak: 'break-word' }}>{probe.detail}</span>
+                  <span style={{ fontSize: 'var(--text-caption)', color: probe.model === false ? 'var(--red-text)' : 'var(--text-3)', fontFamily: 'var(--font-mono)', wordBreak: 'break-word' }}>{probe.detail}</span>
                 </div>
               )}
             </div>
@@ -1806,6 +1811,16 @@ function CodeAgentSettings() {
         <button className="btn" onClick={addCustom}><Icon name="plus" size={14} />新增自定义 Agent</button>
         {msg && <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>{msg}</span>}
       </div>
+      {confirmDelAgent && (
+        <ConfirmDialog
+          title="删除代码 Agent"
+          message={`确认删除代码 Agent「${confirmDelAgent.label}」？引用它的项目将自动回落到全局默认。`}
+          confirmLabel="确认删除"
+          danger
+          onConfirm={doRemove}
+          onCancel={() => setConfirmDelAgent(null)}
+        />
+      )}
     </div>
   );
 }
@@ -1882,7 +1897,7 @@ function CodeAgentSkillSettings() {
   };
 
   return (
-    <div className="set-inner rise">
+    <div className="set-inner set-inner-wide rise">
       <div className="set-h">编码技能（Skill）</div>
       <div className="set-desc">
         把可复用的「做法/手册」注入到编码 agent 的 worktree，让它在实现需求与解冲突时遵循。
@@ -1932,7 +1947,7 @@ function CodeAgentSkillSettings() {
                     <Switch on={d.enabled} onToggle={() => setDraft(s.id, { enabled: !d.enabled })} />
                     <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-2)' }}>启用</span>
                   </div>
-                  <button className="btn btn-primary btn-sm" onClick={() => save(s)}><Icon name="check" size={13} />保存</button>
+                  <button className="btn btn-accent btn-sm" onClick={() => save(s)}><Icon name="check" size={13} />保存</button>
                   <button className="btn btn-sm btn-danger" style={{ marginLeft: 'auto' }} onClick={() => setConfirmDel(s)}><Icon name="trash" size={13} />删除</button>
                 </div>
               </div>
@@ -2303,16 +2318,16 @@ function ThemeSettings({
               style={{ '--theme-accent': p.accent } as React.CSSProperties}
             >
               <button className="theme-card-main" onClick={() => onThemeChange(t => ({ ...t, palette: p.id }))}>
-                <div className="theme-preview">
-                  <div className="theme-preview-rail" style={{ background: p.swatches[0] }}>
-                    <i style={{ background: p.accent }} />
+                <div className="theme-preview" data-palette={p.id} data-theme={theme.mode}>
+                  <div className="theme-preview-rail">
+                    <i />
                     <i />
                     <i />
                   </div>
                   <div className="theme-preview-body">
                     <div className="theme-preview-line" />
                     <div className="theme-preview-panel">
-                      <span style={{ background: p.accent }} />
+                      <span />
                       <span />
                       <span />
                     </div>
@@ -2621,10 +2636,10 @@ function NotifySettings() {
   const kindLabel = (k: string) => NOTIFY_KINDS.find(x => x.value === k)?.label ?? k;
 
   return (
-    <div className="set-inner rise">
+    <div className="set-inner set-inner-wide rise">
       <div className="set-h">通知通道</div>
       <div className="set-desc">全局通知通道，用于推送流水线事件（审核、部署、安全告警等）。所有项目共享。签名密钥 / Token 加密存储，不回显。</div>
-      {err && <div className="chip red" style={{ alignSelf: 'flex-start', marginBottom: 12 }}><Icon name="alert" size={12} />{err}</div>}
+      {err && <Callout tone="error" style={{ marginBottom: 12 }}>{err}</Callout>}
       <div className="panel">
         <div className="panel-head">
           <div className="panel-title"><Icon name="bell" size={16} style={{ color: 'var(--ember)' }} />{editingId ? '编辑通道' : '通知通道'}</div>
@@ -2923,10 +2938,10 @@ function WebhookSettings() {
   return (
     <div className="set-inner" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* 状态卡 */}
-      <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '18px 20px' }}>
+      <div className="panel" style={{ padding: '18px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(232,119,46,.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="zap" size={16} style={{ color: 'var(--ember)' }} />
+          <div style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--ember-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="zap" size={16} style={{ color: 'var(--ember-text)' }} />
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 'var(--text-body)' }}>HTTP Webhook 接口</div>
@@ -2946,10 +2961,7 @@ function WebhookSettings() {
             <div style={{ fontWeight: 500, fontSize: 'var(--text-control)' }}>启用 Webhook</div>
             <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', marginTop: 1 }}>开启后外部系统可向本机端口推送需求</div>
           </div>
-          <div role="switch" aria-checked={form.enabled} onClick={() => setForm(f => ({ ...f, enabled: !f.enabled }))}
-            style={{ width: 38, height: 22, borderRadius: 11, cursor: 'pointer', flexShrink: 0, background: form.enabled ? 'var(--ember)' : 'var(--bg-3)', border: `1.5px solid ${form.enabled ? 'var(--ember-deep)' : 'var(--border-strong)'}`, position: 'relative', transition: 'background .2s, border-color .2s' }}>
-            <div style={{ position: 'absolute', top: 2, left: form.enabled ? 18 : 2, width: 14, height: 14, borderRadius: '50%', background: '#fff', transition: 'left .2s cubic-bezier(.4,0,.2,1)', boxShadow: '0 1px 3px rgba(0,0,0,.35)' }} />
-          </div>
+          <Switch on={form.enabled} onToggle={() => setForm(f => ({ ...f, enabled: !f.enabled }))} />
         </div>
 
         <div className="cfg-fields" style={{ gridTemplateColumns: '120px 1fr', gap: 10, marginBottom: 14 }}>
@@ -2959,22 +2971,21 @@ function WebhookSettings() {
           </div>
         </div>
 
-        <div style={{ background: 'rgba(139,122,216,.08)', border: '1px solid rgba(139,122,216,.22)', borderRadius: 10, padding: '10px 14px', fontSize: 'var(--text-label)', color: 'var(--text-2)', display: 'flex', gap: 8, marginBottom: 14 }}>
-          <Icon name="bell" size={13} style={{ flexShrink: 0, marginTop: 1, color: 'var(--violet)' }} />
-          <div>Webhook 仅监听 <code style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)' }}>127.0.0.1</code>（本机），不暴露公网。接入凭证已改为<strong>项目级 token</strong>——每个项目在「项目管理 → 需求入口 → Webhook」各自签发、可独立吊销；请求落到哪个项目由 token 决定。更改端口/开关后点击「保存并应用」以重启服务。</div>
-        </div>
+        <Callout tone="info" icon="bell" style={{ marginBottom: 14 }}>
+          Webhook 仅监听 <code style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)' }}>127.0.0.1</code>（本机），不暴露公网。接入凭证已改为<strong>项目级 token</strong>——每个项目在「项目管理 → 需求入口 → Webhook」各自签发、可独立吊销；请求落到哪个项目由 token 决定。更改端口/开关后点击「保存并应用」以重启服务。
+        </Callout>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <button className="btn btn-primary" onClick={save} disabled={saving}>
             <Icon name="check" size={14} />{saving ? '保存中…' : '保存并应用'}
           </button>
-          {saveOk === true && <span style={{ fontSize: 'var(--text-label)', color: 'var(--green)' }}>✓ 已保存</span>}
-          {saveOk === false && <span style={{ fontSize: 'var(--text-label)', color: 'var(--red)' }}>保存失败</span>}
+          {saveOk === true && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-label)', color: 'var(--green-text)' }}><Icon name="check" size={13} />已保存</span>}
+          {saveOk === false && <span style={{ fontSize: 'var(--text-label)', color: 'var(--red-text)' }}>保存失败</span>}
         </div>
       </div>
 
       {/* curl 示例卡 */}
-      <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '18px 20px' }}>
+      <div className="panel" style={{ padding: '18px 20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
           <div style={{ fontSize: 'var(--text-caption)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--text-faint)' }}>curl 示例</div>
           <button className="icon-btn" style={{ width: 26, height: 26 }} title="复制"
@@ -3088,24 +3099,29 @@ function SelfUpdateSettings() {
         </div>
       </div>
 
-      {confirm && createPortal(
-        <div style={{ position: 'fixed', inset: 'var(--win-gutter,0)', borderRadius: 14, background: 'rgba(0,0,0,.5)', display: 'grid', placeItems: 'center', zIndex: 9999 }}>
-          <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '22px 24px', width: 400, boxShadow: 'var(--shadow-lg)' }} onClick={e => e.stopPropagation()}>
-            <p style={{ margin: '0 0 14px', fontSize: 'var(--text-body)', lineHeight: 'var(--leading-relaxed)' }}>
-              将拉取 origin/{st?.branch || 'dev'} 的 {st?.behind ?? 0} 个新提交到本地。
-            </p>
-            <p style={{ margin: '0 0 20px', fontSize: 'var(--text-label)', lineHeight: 'var(--leading-relaxed)', color: 'var(--amber-soft)' }}>
-              ⚠ 源码将被更新，开发模式会<strong>自动重新编译并重启</strong>（运行中状态丢失）。
-              {st?.dirty && ' 当前有未提交改动；若与更新冲突，git 会拒绝拉取以免覆盖你的工作。'}
-              请确认已保存/提交重要工作后再继续。
-            </p>
-            <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
+      {confirm && (
+        <Modal
+          title="确认同步更新"
+          icon="refresh"
+          iconTone="amber"
+          width={440}
+          onClose={() => setConfirm(false)}
+          footer={
+            <>
               <button className="btn" onClick={() => setConfirm(false)}>取消</button>
               <button className="btn btn-primary" onClick={doPull}><Icon name="refresh" size={14} />确认同步并接受重启</button>
-            </div>
-          </div>
-        </div>,
-        document.body,
+            </>
+          }
+        >
+          <p style={{ margin: '0 0 12px', fontSize: 'var(--text-body)', lineHeight: 'var(--leading-relaxed)' }}>
+            将拉取 origin/{st?.branch || 'dev'} 的 {st?.behind ?? 0} 个新提交到本地。
+          </p>
+          <Callout tone="warn">
+            源码将被更新，开发模式会<strong>自动重新编译并重启</strong>（运行中状态丢失）。
+            {st?.dirty && ' 当前有未提交改动；若与更新冲突，git 会拒绝拉取以免覆盖你的工作。'}
+            请确认已保存/提交重要工作后再继续。
+          </Callout>
+        </Modal>
       )}
     </div>
   );
@@ -3339,20 +3355,21 @@ export default function SettingsPage({
   }, []);
   return (
     <div className="content">
-      <div className="audit-top" style={{ height: 56 }}>
+      <div className="audit-top">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}><span className="en">SETTINGS</span><span className="cn">· 设置</span></div>
       </div>
       <div className="set-wrap">
-        <div className="set-nav">
+        <div className="set-nav scroll">
           {SET_GROUPS.map(g => {
             const isCollapsed = collapsed.has(g.group);
-            // 折叠态仍有该组项被选中时，用角标提示当前位置不丢失。
             const hasActive = g.items.some(it => it.id === sec);
+            const hasUpdate = g.items.some(it => it.id === 'selfupdate') && pendingBehind > 0;
             return (
               <Fragment key={g.group}>
                 <div className={'set-nav-group' + (isCollapsed ? ' collapsed' : '')} onClick={() => toggleGroup(g.group)}>
                   {g.group}
                   {isCollapsed && hasActive && <span className="dot ember" style={{ marginLeft: 4 }} />}
+                  {isCollapsed && hasUpdate && <span className="set-nav-badge" style={{ marginLeft: 4 }} title={`有 ${pendingBehind} 个提交待拉取`}>{pendingBehind}</span>}
                   <Icon name="chevron" size={14} className="set-nav-chevron" />
                 </div>
                 {!isCollapsed && g.items.map(it => (

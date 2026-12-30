@@ -43,7 +43,7 @@ export default function LifecyclePanel({ issueId }: Props) {
   if (!issueId) return null;
 
   return (
-    <div className="panel" style={{ margin: '0 clamp(8px, 1.4vw, 24px) 12px', overflow: 'hidden' }}>
+    <div className="panel" style={{ margin: '12px 24px 0', overflow: 'hidden' }}>
       <button
         className="panel-head"
         style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '11px 14px', width: '100%', background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left' }}

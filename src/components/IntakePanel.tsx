@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Icon from './Icon';
+import Callout from './Callout';
 import Select from './Select';
 import { fmtFull } from '../utils/datetime';
 import {
@@ -16,7 +17,7 @@ import ContextPicker, { kindLabel } from './ContextPicker';
 
 function ICard({ children, style }: { children: React.ReactNode; style?: React.CSSProperties }) {
   return (
-    <div style={{ background: 'var(--bg-2)', border: '1px solid var(--border-strong)', borderRadius: 14, padding: '18px 20px', ...style }}>
+    <div className="panel" style={{ padding: '18px 20px', ...style }}>
       {children}
     </div>
   );
@@ -24,7 +25,7 @@ function ICard({ children, style }: { children: React.ReactNode; style?: React.C
 
 function ISectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ fontSize: 'var(--text-caption)', fontWeight: 700, letterSpacing: '.07em', textTransform: 'uppercase', color: 'var(--text-faint)', marginBottom: 10 }}>
+    <div className="sec-kicker" style={{ marginBottom: 10 }}>
       {children}
     </div>
   );
@@ -32,16 +33,9 @@ function ISectionLabel({ children }: { children: React.ReactNode }) {
 
 function IResultBanner({ ok, children }: { ok?: boolean; children: React.ReactNode }) {
   return (
-    <div style={{
-      background: ok === false ? 'rgba(219,90,64,.1)' : 'rgba(79,157,107,.1)',
-      border: `1px solid ${ok === false ? 'rgba(219,90,64,.3)' : 'rgba(79,157,107,.3)'}`,
-      borderRadius: 10, padding: '10px 14px', fontSize: 'var(--text-control)',
-      color: ok === false ? 'var(--red)' : 'var(--green)',
-      display: 'flex', alignItems: 'flex-start', gap: 8,
-    }}>
-      <Icon name={ok === false ? 'alert' : 'check'} size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-      <div>{children}</div>
-    </div>
+    <Callout tone={ok === false ? 'error' : 'success'} icon={ok === false ? 'alert' : 'check'}>
+      {children}
+    </Callout>
   );
 }
 
@@ -212,8 +206,8 @@ function ProjectGithubTab({ projectId, cfg, onCfgChange }: {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <ICard>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(79,142,209,.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="code" size={16} style={{ color: 'var(--blue)' }} />
+          <div style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--blue-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="code" size={16} style={{ color: 'var(--blue-text)' }} />
           </div>
           <div>
             <div style={{ fontWeight: 600, fontSize: 'var(--text-body)' }}>GitHub Issues 同步</div>
@@ -244,8 +238,8 @@ function ProjectGithubTab({ projectId, cfg, onCfgChange }: {
           <button className="btn btn-primary" onClick={save} disabled={saving}>
             <Icon name="check" size={14} />{saving ? '保存中…' : '保存配置'}
           </button>
-          {saveOk === true && <span style={{ fontSize: 'var(--text-label)', color: 'var(--green)' }}>✓ 已保存</span>}
-          {saveOk === false && <span style={{ fontSize: 'var(--text-label)', color: 'var(--red)' }}>保存失败</span>}
+          {saveOk === true && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-label)', color: 'var(--green-text)' }}><Icon name="check" size={13} />已保存</span>}
+          {saveOk === false && <span style={{ fontSize: 'var(--text-label)', color: 'var(--red-text)' }}>保存失败</span>}
         </div>
       </ICard>
 
@@ -480,8 +474,8 @@ function ProjectWebhookTab({ projectId, cfg }: { projectId: string; cfg: IntakeC
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <ICard>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 18 }}>
-          <div style={{ width: 34, height: 34, borderRadius: 9, background: 'rgba(232,119,46,.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <Icon name="zap" size={16} style={{ color: 'var(--ember)' }} />
+          <div style={{ width: 34, height: 34, borderRadius: 9, background: 'var(--ember-tint)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="zap" size={16} style={{ color: 'var(--ember-text)' }} />
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 'var(--text-body)' }}>Webhook 接入凭证</div>
@@ -494,10 +488,9 @@ function ProjectWebhookTab({ projectId, cfg }: { projectId: string; cfg: IntakeC
         </div>
 
         {!status?.running && (
-          <div style={{ background: 'rgba(212,160,90,.1)', border: '1px solid rgba(212,160,90,.3)', borderRadius: 10, padding: '10px 14px', fontSize: 'var(--text-label)', color: 'var(--text-2)', display: 'flex', gap: 8, marginBottom: 14 }}>
-            <Icon name="alert" size={13} style={{ flexShrink: 0, marginTop: 1, color: 'var(--amber)' }} />
-            <div>Webhook 服务当前未运行，token 暂不可用。请到「设置 → Webhook 集成」启用 Webhook。</div>
-          </div>
+          <Callout tone="warn" style={{ marginBottom: 14 }}>
+            Webhook 服务当前未运行，token 暂不可用。请到「设置 → Webhook 集成」启用 Webhook。
+          </Callout>
         )}
 
         <ISectionLabel>本项目 Token</ISectionLabel>
@@ -578,14 +571,16 @@ export default function IntakePanel({ projectId, tabOrder }: { projectId: string
 
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0 }}>
-      {/* sub-tab bar */}
-      <div style={{ display: 'flex', gap: 2, padding: '10px 24px 0', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
-        {tabs.map(t => (
-          <button key={t.id} onClick={() => setSubTab(t.id)}
-            style={{ background: 'none', border: 'none', padding: '6px 14px', cursor: 'pointer', fontSize: 'var(--text-control)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6, color: subTab === t.id ? 'var(--ember)' : 'var(--text-3)', borderBottom: subTab === t.id ? '2px solid var(--ember)' : '2px solid transparent', marginBottom: -1, transition: 'color .15s' }}>
-            <Icon name={t.ic as any} size={13} />{t.label}
-          </button>
-        ))}
+      {/* sub-tab bar (DESIGN.md: .seg replaces underline tab bar) */}
+      <div style={{ display: 'flex', alignItems: 'center', padding: '12px 24px 10px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
+        <div className="seg">
+          {tabs.map(t => (
+            <button key={t.id} className={subTab === t.id ? 'on' : ''} onClick={() => setSubTab(t.id)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <Icon name={t.ic} size={13} />{t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* content */}

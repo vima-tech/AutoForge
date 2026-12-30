@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import Icon from './Icon';
 import Markdown from './Markdown';
+import { ConfirmDialog } from './Modal';
 import { highlightText } from './highlight';
 import type { BlockType } from '../data/mock';
 import { attachmentDataUrl, decideIssueDraft, openAttachment, writeWorkspaceFile, undoWorkspaceFile, fetchContextContent } from '../services';
@@ -70,7 +71,7 @@ function CodeBlock({ lang, code, projectId, highlight }: { lang: string; code: s
               </button>
             </>
           )}
-          <button className="icon-btn" style={{ width: 24, height: 24 }} onClick={() => { setCopied(true); setTimeout(() => setCopied(false), 1200); }}>
+          <button className="icon-btn" style={{ width: 24, height: 24 }} title="复制代码" onClick={() => { navigator.clipboard?.writeText(code).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1200); }}>
             <Icon name={copied ? 'check' : 'copy'} size={13} />
           </button>
         </div>
@@ -161,13 +162,13 @@ function ArtifactBlock({ b, projectId, highlight, messageId, blockIndex }: { b: 
             </span>
           ) : (
             <>
-              <button className="btn btn-sm btn-primary" disabled={!!deciding} onClick={() => handleDecide('confirm')}>
+              <button className="btn btn-sm btn-accent" disabled={!!deciding} onClick={() => handleDecide('confirm')}>
                 <Icon name="check" size={13} />{deciding === 'confirm' ? '确认中…' : '确认需求'}
               </button>
               <button className="btn btn-sm btn-danger" disabled={!!deciding} onClick={() => handleDecide('reject')}>
                 <Icon name="x" size={13} />{deciding === 'reject' ? '拒绝中…' : '拒绝需求'}
               </button>
-              {submitErr && <span style={{ fontSize: 'var(--text-caption)', color: 'var(--red)' }}>{submitErr}</span>}
+              {submitErr && <span style={{ fontSize: 'var(--text-caption)', color: 'var(--red-text)' }}>{submitErr}</span>}
             </>
           )
         ) : null}
@@ -204,36 +205,36 @@ function FileWrittenBlock({ b, highlight, projectId }: { b: Extract<BlockType, {
   const [expanded, setExpanded] = useState(false);
   const [undone, setUndone] = useState(false);
   const [undoing, setUndoing] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const undo = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const performUndo = async () => {
     if (!projectId || undoing || undone) return;
-    if (!confirm(`撤销并删除 AI 写入的文件 .autoforge/${b.path}？`)) return;
     setUndoing(true);
-    try { await undoWorkspaceFile(projectId, b.path); setUndone(true); }
+    try { await undoWorkspaceFile(projectId, b.path); setUndone(true); setConfirmOpen(false); }
     catch { /* 失败保持原状，用户可重试 */ }
     finally { setUndoing(false); }
   };
 
   return (
+    <>
     <div className="file-written" style={{
-      border: `1px solid ${b.error || undone ? 'var(--red)' : 'var(--ember)'}`,
+      border: `1px solid ${b.error || undone ? 'var(--red-border)' : 'var(--ember-border)'}`,
       borderRadius: 10, overflow: 'hidden',
-      background: b.error ? 'color-mix(in srgb, var(--red) 8%, transparent)' : undone ? 'var(--bg-3)' : 'var(--ember-tint)',
+      background: b.error ? 'var(--red-tint)' : undone ? 'var(--bg-3)' : 'var(--ember-tint)',
       fontSize: 'var(--text-control)', opacity: undone ? 0.6 : 1,
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', cursor: 'pointer' }}
         onClick={() => setExpanded(v => !v)}>
-        <Icon name={b.error ? 'alert' : 'file'} size={14} style={{ color: b.error ? 'var(--red)' : 'var(--ember)', flexShrink: 0 }} />
+        <Icon name={b.error ? 'alert' : 'file'} size={14} style={{ color: b.error ? 'var(--red-text)' : 'var(--ember-text)', flexShrink: 0 }} />
         <span style={{ color: 'var(--text-3)', fontSize: 'var(--text-caption)', fontFamily: 'var(--font-mono)', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: undone ? 'line-through' : 'none' }}>
           .autoforge/{b.path}
         </span>
-        <span style={{ fontSize: 'var(--text-caption)', color: b.error ? 'var(--red)' : undone ? 'var(--text-3)' : 'var(--ember)', flexShrink: 0 }}>
+        <span style={{ fontSize: 'var(--text-caption)', color: b.error ? 'var(--red-text)' : undone ? 'var(--text-3)' : 'var(--ember-text)', flexShrink: 0 }}>
           {undone ? '已撤销' : b.error ? '写入失败' : `${formatBytes(b.size_bytes)} 已写入`}
         </span>
         {/* 撤销按钮：仅写入成功、绑定项目、未撤销时可用 */}
         {!b.error && !undone && projectId && (
-          <button className="icon-btn" title="撤销此文件写入（删除）" onClick={undo} disabled={undoing} style={{ flexShrink: 0 }}>
+          <button className="icon-btn" title="撤销此文件写入（删除）" onClick={e => { e.stopPropagation(); setConfirmOpen(true); }} disabled={undoing} style={{ flexShrink: 0 }}>
             <Icon name="trash" size={13} />
           </button>
         )}
@@ -245,6 +246,17 @@ function FileWrittenBlock({ b, highlight, projectId }: { b: Extract<BlockType, {
         </pre>
       )}
     </div>
+    {confirmOpen && (
+      <ConfirmDialog
+        title="撤销文件写入"
+        message={<>确认撤销并删除 AI 写入的文件 <code style={{ fontFamily: 'var(--font-mono)' }}>.autoforge/{b.path}</code>？</>}
+        confirmLabel="撤销并删除"
+        busy={undoing}
+        onConfirm={performUndo}
+        onCancel={() => setConfirmOpen(false)}
+      />
+    )}
+    </>
   );
 }
 
@@ -330,14 +342,21 @@ function ContextRefBlock({ refId, kind, title, highlight }: { refId: string; kin
     }
   };
   return (
-    <div className="att" style={{ flexDirection: 'column', alignItems: 'stretch', borderColor: 'var(--violet)', background: 'var(--violet-tint)', cursor: 'pointer' }}>
+    <div
+      className="att"
+      style={{
+        flexDirection: 'column', alignItems: 'stretch',
+        borderColor: 'var(--violet-border)', background: 'var(--violet-tint)',
+        cursor: 'pointer', maxWidth: open ? 'var(--measure)' : 340,
+      }}
+    >
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} onClick={toggle}>
         <div className="att-ic" style={{ background: 'var(--violet)' }}><Icon name="layers" size={18} /></div>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div className="att-name">{highlightText(title || refId, highlight)}</div>
           <div className="att-meta" style={{ fontFamily: 'var(--font-mono)' }}>基质引用 · {kind}</div>
         </div>
-        <Icon name={open ? 'chevron-down' : 'chevron-right'} size={14} />
+        <Icon name={open ? 'chevDown' : 'chevRight'} size={14} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
       </div>
       {open && (
         <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--border)', fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', color: 'var(--text-2)', whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: 280, overflowY: 'auto' }}>
