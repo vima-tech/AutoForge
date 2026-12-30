@@ -10,6 +10,8 @@ import { fmtFull } from '../utils/datetime';
 import {
   THEME_PALETTES, RAIL_STORAGE_KEY, applyRailMode, parseRailMode,
   DENSITY_STORAGE_KEY, applyDensity, parseDensity,
+  FONT_SIZE_STORAGE_KEY, FONT_SIZE_CHANGED_EVENT, FONT_SIZE_MIN, FONT_SIZE_MAX, FONT_SIZE_STEP, FONT_SIZE_DEFAULT,
+  applyFontSize, clampFontSize, parseFontSize,
   RES_MONITOR_KEY, RES_MONITOR_CHANGED_EVENT, parseResMonitor,
   QUICK_CAPTURE_SHORTCUT_KEY, VOICE_INPUT_SHORTCUT_KEY, SHORTCUT_CHANGED_EVENT,
   DEFAULT_QUICK_CAPTURE_SHORTCUT, DEFAULT_VOICE_INPUT_SHORTCUT,
@@ -2258,6 +2260,20 @@ function ThemeSettings({
     applyDensity(density);
   }, [density]);
 
+  const [fontSize, setFontSize] = useState<number>(() => parseFontSize(localStorage.getItem(FONT_SIZE_STORAGE_KEY)));
+  const updateFontSize = (px: number) => {
+    const next = clampFontSize(px);
+    setFontSize(next);
+    localStorage.setItem(FONT_SIZE_STORAGE_KEY, String(next));
+    applyFontSize(next);
+  };
+  // 同步快捷键 Ctrl/⌘ + / - / 0 引发的实时字号变化
+  useEffect(() => {
+    const onSync = () => setFontSize(parseFontSize(localStorage.getItem(FONT_SIZE_STORAGE_KEY)));
+    window.addEventListener(FONT_SIZE_CHANGED_EVENT, onSync);
+    return () => window.removeEventListener(FONT_SIZE_CHANGED_EVENT, onSync);
+  }, []);
+
   // 标题栏系统资源（CPU/内存）监视开关：默认开启，落 localStorage 并广播给 App 实时生效。
   const [resMon, setResMon] = useState<boolean>(() => parseResMonitor(localStorage.getItem(RES_MONITOR_KEY)));
   const toggleResMon = () => {
@@ -2270,23 +2286,112 @@ function ThemeSettings({
   };
 
   const DENSITY_OPTIONS: { id: UiDensity; label: string; hint: string }[] = [
-    { id: 'compact', label: '紧凑', hint: '高密度工作视图 · 正文 12px · 窄边栏与紧凑控件' },
-    { id: 'standard', label: '标准', hint: '桌面工作台默认 · 正文 13px · 信息密度与留白平衡' },
-    { id: 'comfortable', label: '舒适', hint: '宽松原尺寸 · 正文 14px · 适合高分大屏远距阅读' },
+    { id: 'compact', label: '紧凑', hint: '更窄边栏与紧凑内边距，同屏展示更多条目' },
+    { id: 'standard', label: '标准', hint: '桌面工作台默认，信息密度与留白平衡' },
+    { id: 'comfortable', label: '舒适', hint: '更宽裕的卡片与控件间距，适合大屏远距阅读' },
+  ];
+  const curDensityOpt = DENSITY_OPTIONS.find(o => o.id === density) ?? DENSITY_OPTIONS[1];
+  const FONT_PRESETS: { px: number; label: string }[] = [
+    { px: 12, label: '12px 小' },
+    { px: 13, label: '13px' },
+    { px: 14, label: '14px 默认' },
+    { px: 15, label: '15px' },
+    { px: 16, label: '16px 偏大' },
+    { px: 18, label: '18px 大' },
+    { px: 20, label: '20px 特大' },
   ];
 
   return (
     <div className="set-inner set-inner-wide rise">
       <div className="set-h">主题设置</div>
-      <div className="set-desc">当前明暗主题已归入 Forge Ember。选择任一主题族后，可在深色和浅色两种风格间切换，并按屏幕尺寸调整界面密度。</div>
+      <div className="set-desc">当前明暗主题已归入 Forge Ember。选择任一主题族后，可在深色和浅色两种风格间切换，并自由调节全局字体大小与界面密度。</div>
 
       <div className="panel" style={{ marginBottom: 14 }}>
-        <div className="panel-head"><div className="panel-title"><Icon name="sliders" size={16} />界面密度</div></div>
-        <div style={{ padding: '12px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+        <div className="panel-head">
+          <div className="panel-title"><Icon name="sliders" size={16} />字体大小与布局密度</div>
+          <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)' }}>
+            快捷键 Ctrl/⌘ + / − / 0
+          </span>
+        </div>
+
+        {/* 字体大小调节 */}
+        <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 'var(--text-control)', fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>字体大小</div>
+              <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)' }}>
+                按比例同步调节全站正文、标题、控件与代码字号（{FONT_SIZE_MIN}px – {FONT_SIZE_MAX}px）
+              </div>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                title="减小字号 (Ctrl/⌘ -)"
+                disabled={fontSize <= FONT_SIZE_MIN}
+                onClick={() => updateFontSize(fontSize - FONT_SIZE_STEP)}
+              >A−</button>
+              <input
+                type="range"
+                min={FONT_SIZE_MIN}
+                max={FONT_SIZE_MAX}
+                step={FONT_SIZE_STEP}
+                value={fontSize}
+                aria-label="字体大小"
+                onChange={e => updateFontSize(Number(e.target.value))}
+                style={{ width: 150, accentColor: 'var(--ember)', cursor: 'pointer' }}
+              />
+              <button
+                type="button"
+                className="btn btn-sm"
+                title="增大字号 (Ctrl/⌘ +)"
+                disabled={fontSize >= FONT_SIZE_MAX}
+                onClick={() => updateFontSize(fontSize + FONT_SIZE_STEP)}
+              >A+</button>
+              <span className="chip ember" style={{ minWidth: 50, justifyContent: 'center' }}>{fontSize}px</span>
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                disabled={fontSize === FONT_SIZE_DEFAULT}
+                onClick={() => updateFontSize(FONT_SIZE_DEFAULT)}
+              >重置</button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)', marginRight: 2 }}>快捷字号：</span>
+            {FONT_PRESETS.map(p => (
+              <button
+                key={p.px}
+                type="button"
+                className={'filter-chip' + (fontSize === p.px ? ' on' : '')}
+                onClick={() => updateFontSize(p.px)}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{
+            padding: '10px 12px', borderRadius: 'var(--radius-sm)',
+            background: 'var(--bg-3)', border: '1px solid var(--border)',
+            display: 'flex', flexDirection: 'column', gap: 3,
+          }}>
+            <div style={{ fontSize: 'var(--text-title)', fontWeight: 700, color: 'var(--text)' }}>
+              预览标题 · AutoForge 自主软件工厂
+            </div>
+            <div style={{ fontSize: 'var(--text-body)', color: 'var(--text-2)', lineHeight: 'var(--leading-normal)' }}>
+              拖动上方滑块或按 Ctrl/⌘ + / − 即可实时调整全站字号，正文、按钮、列表与代码区域都会同步缩放。
+            </div>
+          </div>
+        </div>
+
+        {/* 界面密度 */}
+        <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
           <div>
-            <div style={{ fontSize: 'var(--text-control)', color: 'var(--text)', marginBottom: 3 }}>全局字号与控件缩放</div>
+            <div style={{ fontSize: 'var(--text-control)', fontWeight: 600, color: 'var(--text)', marginBottom: 2 }}>界面布局密度</div>
             <div style={{ fontSize: 'var(--text-caption)', color: 'var(--text-3)' }}>
-              {DENSITY_OPTIONS.find(o => o.id === density)?.hint}
+              {curDensityOpt.hint}
             </div>
           </div>
           <div className="seg" role="radiogroup" aria-label="界面密度">

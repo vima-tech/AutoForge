@@ -42,6 +42,7 @@ const tsFiles = walk(SRC, ['.ts', '.tsx']);
 const definedVars = new Set([
   // Runtime / inline custom properties set dynamically by components
   '--rs',
+  '--ic-sz',
   '--theme-accent',
   '--report-fs',
 ]);

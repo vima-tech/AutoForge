@@ -181,6 +181,36 @@ export function applyDensity(density: UiDensity): void {
   document.documentElement.setAttribute('data-density', density);
 }
 
+// Global font size preference (body px: 12..20, step 1, default 14):
+// Drives CSS custom properties `--font-scale` (exact typography ratio) and
+// `--chrome-scale` (gentle control/icon adaptation so buttons never clip larger text).
+export const FONT_SIZE_STORAGE_KEY = 'AutoForge:fontSize';
+export const FONT_SIZE_CHANGED_EVENT = 'AutoForge:font-size-changed';
+export const FONT_SIZE_MIN = 12;
+export const FONT_SIZE_MAX = 20;
+export const FONT_SIZE_STEP = 1;
+export const FONT_SIZE_DEFAULT = 14;
+
+export function clampFontSize(px: number): number {
+  const snapped = Math.round(px / FONT_SIZE_STEP) * FONT_SIZE_STEP;
+  return Math.max(FONT_SIZE_MIN, Math.min(FONT_SIZE_MAX, snapped));
+}
+
+export function parseFontSize(value: string | null | undefined): number {
+  if (!value) return FONT_SIZE_DEFAULT;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return FONT_SIZE_DEFAULT;
+  return clampFontSize(n);
+}
+
+export function applyFontSize(px: number): void {
+  const clamped = clampFontSize(px);
+  const ratio = clamped / FONT_SIZE_DEFAULT;
+  const chromeRatio = 1 + (ratio - 1) * 0.55;
+  document.documentElement.style.setProperty('--font-scale', ratio.toFixed(4));
+  document.documentElement.style.setProperty('--chrome-scale', chromeRatio.toFixed(4));
+}
+
 // ---- 标题栏系统资源监视（CPU/内存占用）----
 // 纯前端偏好，沿用主题/导航栏模式落 localStorage。默认开启；关闭后标题栏不再轮询/显示。
 export const RES_MONITOR_KEY = 'AutoForge:resMonitor';

@@ -68,18 +68,19 @@ typography:
     fontFamily: '"LXGW WenKai", "Noto Serif SC", "Noto Sans SC", Georgia, serif'
     usage: "长文阅读面（会议室气泡正文 + 审计报告 .report）——温和楷体/衬线提升长文舒适度；标题用 display，代码用 mono"
   scale:
-    # 默认桌面工作台密度（data-density="standard"）；支持 compact / standard / comfortable 三档切换
+    # 默认桌面工作台密度（data-density="standard"），支持 compact / standard / comfortable 三档密度
+    # 及全局字体大小调节（12px–20px，默认 14px，驱动 --font-scale 与 --chrome-scale，支持 Ctrl/⌘ + / - / 0）
     micro: { fontSize: "10px" }      # 徽标、密集 chrome
     caption: { fontSize: "11px" }    # 元数据
-    label: { fontSize: "11px" }      # 辅助/次要文本（comfortable: 12px）
-    control: { fontSize: "12px" }    # 输入框、按钮、tab（comfortable: 13px）
-    body: { fontSize: "13px", lineHeight: 1.48 }  # 默认正文（compact: 12px / comfortable: 14px）
-    title: { fontSize: "14px" }      # 行/卡片标题
-    section: { fontSize: "15px" }    # 对话/区块标题
-    heading: { fontSize: "16px" }    # 弹窗/报告标题
-    pageTitle: { fontSize: "20px" }  # 设置/页面头
-    metric: { fontSize: "24px" }     # KPI 数字
-    display: { fontSize: "25px" }    # Dashboard hero
+    label: { fontSize: "12px" }      # 辅助/次要文本
+    control: { fontSize: "13px" }    # 输入框、按钮、tab
+    body: { fontSize: "14px", lineHeight: 1.5 }  # 默认正文（compact: 12.5px / comfortable: 15px）
+    title: { fontSize: "15px" }      # 行/卡片标题
+    section: { fontSize: "16px" }    # 对话/区块标题
+    heading: { fontSize: "17px" }    # 弹窗/报告标题
+    pageTitle: { fontSize: "22px" }  # 设置/页面头
+    metric: { fontSize: "26px" }     # KPI 数字
+    display: { fontSize: "27px" }    # Dashboard hero
   leading:
     tight: 1.2
     snug: 1.35

@@ -11,65 +11,103 @@
   /* 阅读字体：霞鹜文楷 LXGW WenKai（本地打包 woff2），长文阅读更舒适 */
   --font-reading: "LXGW WenKai", "Noto Serif SC", "Noto Sans SC", Georgia, serif;
 
-  /* Typography scale — default: Desktop Workbench (standard) */
-  --text-micro: 10px;
-  --text-caption: 11px;
-  --text-label: 11px;
-  --text-control: 12px;
-  --text-body: 13px;
-  --text-title: 14px;
-  --text-section: 15px;
-  --text-heading: 16px;
-  --text-page-title: 20px;
-  --text-metric: 24px;
-  --text-display: 25px;
+  /* Global font size scale factor (body 12px..20px / 14px, set via Settings or Ctrl/⌘ + / - / 0) */
+  --font-scale: 1;
+  --chrome-scale: 1;
+
+  /* Base typography scale — default: Desktop Workbench (standard) */
+  --base-text-micro: 10px;
+  --base-text-caption: 11px;
+  --base-text-label: 12px;
+  --base-text-control: 13px;
+  --base-text-body: 14px;
+  --base-text-title: 15px;
+  --base-text-section: 16px;
+  --base-text-heading: 17px;
+  --base-text-page-title: 22px;
+  --base-text-metric: 26px;
+  --base-text-display: 27px;
+
+  /* Scaled typography tokens */
+  --text-micro: calc(var(--base-text-micro) * var(--font-scale));
+  --text-caption: calc(var(--base-text-caption) * var(--font-scale));
+  --text-label: calc(var(--base-text-label) * var(--font-scale));
+  --text-control: calc(var(--base-text-control) * var(--font-scale));
+  --text-body: calc(var(--base-text-body) * var(--font-scale));
+  --text-title: calc(var(--base-text-title) * var(--font-scale));
+  --text-section: calc(var(--base-text-section) * var(--font-scale));
+  --text-heading: calc(var(--base-text-heading) * var(--font-scale));
+  --text-page-title: calc(var(--base-text-page-title) * var(--font-scale));
+  --text-metric: calc(var(--base-text-metric) * var(--font-scale));
+  --text-display: calc(var(--base-text-display) * var(--font-scale));
 
   --leading-tight: 1.2;
-  --leading-snug: 1.32;
-  --leading-normal: 1.48;
-  --leading-relaxed: 1.56;
-  --leading-bubble: 1.48;
-  --leading-prose: 1.65;
+  --leading-snug: 1.34;
+  --leading-normal: 1.5;
+  --leading-relaxed: 1.58;
+  --leading-bubble: 1.5;
+  --leading-prose: 1.68;
 
   /* Radii */
-  --radius-sm: 7px;
-  --radius: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 18px;
+  --radius-sm: 8px;
+  --radius: 11px;
+  --radius-lg: 15px;
+  --radius-xl: 20px;
 
-  /* Layout & control metrics (fluid with viewport, overridden cleanly by [data-density]) */
+  /* Base layout & control metrics (overridden by [data-density], scaled by --ui-scale) */
   --win-gutter-val: 16px;
-  --titlebar-h: 38px;
-  --head-h: 48px;
-  --rail-w: 56px;
-  --rail-px: 9px;
-  --rail-expanded: 178px;
-  --rail-ic: 38px;
-  --rail-svg: 19px;
+  --base-titlebar-h: 40px;
+  --base-head-h: 50px;
+  --base-rail-w: 60px;
+  --base-rail-px: 9px;
+  --base-rail-expanded: 184px;
+  --base-rail-ic: 42px;
+  --base-rail-svg: 20px;
+  --base-btn-py: 7px;
+  --base-btn-px: 12px;
+  --base-btn-sm-py: 4px;
+  --base-btn-sm-px: 10px;
+  --base-icon-btn-sz: 30px;
+  --base-input-py: 7px;
+  --base-input-px: 10px;
+  --base-seg-py: 4px;
+  --base-seg-px: 11px;
+  --base-sw-w: 38px;
+  --base-sw-h: 22px;
+  --base-sw-knob: 16px;
+  --base-sw-shift: 16px;
+
+  --titlebar-h: calc(var(--base-titlebar-h) * var(--chrome-scale));
+  --head-h: calc(var(--base-head-h) * var(--chrome-scale));
+  --rail-w: calc(var(--base-rail-w) * var(--chrome-scale));
+  --rail-px: calc(var(--base-rail-px) * var(--chrome-scale));
+  --rail-expanded: calc(var(--base-rail-expanded) * var(--chrome-scale));
+  --rail-ic: calc(var(--base-rail-ic) * var(--chrome-scale));
+  --rail-svg: calc(var(--base-rail-svg) * var(--chrome-scale));
   --list-w: clamp(240px, 18vw, 320px);
   --nav-w: clamp(186px, 14vw, 236px);
-  --btn-py: 6px;
-  --btn-px: 11px;
-  --btn-sm-py: 4px;
-  --btn-sm-px: 9px;
-  --icon-btn-sz: 28px;
-  --input-py: 7px;
-  --input-px: 10px;
-  --seg-py: 4px;
-  --seg-px: 10px;
-  --sw-w: 36px;
-  --sw-h: 20px;
-  --sw-knob: 14px;
-  --sw-shift: 16px;
+  --btn-py: calc(var(--base-btn-py) * var(--chrome-scale));
+  --btn-px: calc(var(--base-btn-px) * var(--chrome-scale));
+  --btn-sm-py: calc(var(--base-btn-sm-py) * var(--chrome-scale));
+  --btn-sm-px: calc(var(--base-btn-sm-px) * var(--chrome-scale));
+  --icon-btn-sz: calc(var(--base-icon-btn-sz) * var(--chrome-scale));
+  --input-py: calc(var(--base-input-py) * var(--chrome-scale));
+  --input-px: calc(var(--base-input-px) * var(--chrome-scale));
+  --seg-py: calc(var(--base-seg-py) * var(--chrome-scale));
+  --seg-px: calc(var(--base-seg-px) * var(--chrome-scale));
+  --sw-w: calc(var(--base-sw-w) * var(--chrome-scale));
+  --sw-h: calc(var(--base-sw-h) * var(--chrome-scale));
+  --sw-knob: calc(var(--base-sw-knob) * var(--chrome-scale));
+  --sw-shift: calc(var(--base-sw-shift) * var(--chrome-scale));
   --page-py: 20px;
   --page-px: clamp(18px, 2.4vw, 44px);
   --page-max: min(1800px, 100%);
-  --card-py: 12px;
-  --card-px: 14px;
-  --panel-head-py: 11px;
-  --panel-head-px: 15px;
-  --row-py: 9px;
-  --row-px: 14px;
+  --card-py: 13px;
+  --card-px: 15px;
+  --panel-head-py: 12px;
+  --panel-head-px: 16px;
+  --row-py: 10px;
+  --row-px: 15px;
   --report-max-fs: var(--text-title);
   --measure: clamp(680px, 54vw, 1020px);
   --doc-wide: clamp(760px, 80vw, 1520px);
@@ -104,45 +142,46 @@
 
 /* ============================================================
    UI Density Profiles (compact / standard [default] / comfortable)
+   Overrides base values; --ui-scale scales on top of any density.
    ============================================================ */
 [data-density="compact"] {
-  --text-micro: 10px;
-  --text-caption: 10px;
-  --text-label: 11px;
-  --text-control: 12px;
-  --text-body: 12px;
-  --text-title: 13px;
-  --text-section: 14px;
-  --text-heading: 15px;
-  --text-page-title: 18px;
-  --text-metric: 21px;
-  --text-display: 22px;
+  --base-text-micro: 10px;
+  --base-text-caption: 10.5px;
+  --base-text-label: 11px;
+  --base-text-control: 12px;
+  --base-text-body: 12.5px;
+  --base-text-title: 13.5px;
+  --base-text-section: 14.5px;
+  --base-text-heading: 15.5px;
+  --base-text-page-title: 19px;
+  --base-text-metric: 22px;
+  --base-text-display: 23px;
   --leading-normal: 1.44;
   --leading-relaxed: 1.52;
   --leading-prose: 1.6;
   --win-gutter-val: 12px;
-  --titlebar-h: 34px;
-  --head-h: 44px;
-  --rail-w: 50px;
-  --rail-px: 8px;
-  --rail-expanded: 166px;
-  --rail-ic: 34px;
-  --rail-svg: 17px;
+  --base-titlebar-h: 35px;
+  --base-head-h: 44px;
+  --base-rail-w: 52px;
+  --base-rail-px: 8px;
+  --base-rail-expanded: 168px;
+  --base-rail-ic: 36px;
+  --base-rail-svg: 18px;
   --list-w: clamp(220px, 16vw, 290px);
   --nav-w: clamp(172px, 13vw, 216px);
-  --btn-py: 5px;
-  --btn-px: 10px;
-  --btn-sm-py: 3px;
-  --btn-sm-px: 8px;
-  --icon-btn-sz: 26px;
-  --input-py: 5px;
-  --input-px: 9px;
-  --seg-py: 3px;
-  --seg-px: 9px;
-  --sw-w: 34px;
-  --sw-h: 18px;
-  --sw-knob: 12px;
-  --sw-shift: 16px;
+  --base-btn-py: 5px;
+  --base-btn-px: 10px;
+  --base-btn-sm-py: 3px;
+  --base-btn-sm-px: 8px;
+  --base-icon-btn-sz: 26px;
+  --base-input-py: 5px;
+  --base-input-px: 9px;
+  --base-seg-py: 3px;
+  --base-seg-px: 9px;
+  --base-sw-w: 34px;
+  --base-sw-h: 18px;
+  --base-sw-knob: 12px;
+  --base-sw-shift: 16px;
   --page-py: 14px;
   --page-px: clamp(14px, 1.8vw, 32px);
   --card-py: 9px;
@@ -155,49 +194,49 @@
 }
 
 [data-density="comfortable"] {
-  --text-micro: 10px;
-  --text-caption: 11px;
-  --text-label: 12px;
-  --text-control: 13px;
-  --text-body: 14px;
-  --text-title: 15px;
-  --text-section: 16px;
-  --text-heading: 18px;
-  --text-page-title: 24px;
-  --text-metric: 28px;
-  --text-display: 30px;
-  --leading-snug: 1.35;
-  --leading-normal: 1.5;
-  --leading-relaxed: 1.6;
-  --leading-prose: 1.7;
+  --base-text-micro: 10.5px;
+  --base-text-caption: 11.5px;
+  --base-text-label: 12.5px;
+  --base-text-control: 13.5px;
+  --base-text-body: 15px;
+  --base-text-title: 16px;
+  --base-text-section: 17px;
+  --base-text-heading: 19px;
+  --base-text-page-title: 25px;
+  --base-text-metric: 29px;
+  --base-text-display: 31px;
+  --leading-snug: 1.36;
+  --leading-normal: 1.54;
+  --leading-relaxed: 1.64;
+  --leading-prose: 1.72;
   --radius-sm: 8px;
   --radius: 12px;
   --radius-lg: 16px;
   --radius-xl: 22px;
-  --win-gutter-val: 24px;
-  --titlebar-h: 44px;
-  --head-h: 56px;
-  --rail-w: 68px;
-  --rail-px: 11px;
-  --rail-expanded: 196px;
-  --rail-ic: 46px;
-  --rail-svg: 23px;
+  --win-gutter-val: 22px;
+  --base-titlebar-h: 44px;
+  --base-head-h: 56px;
+  --base-rail-w: 68px;
+  --base-rail-px: 11px;
+  --base-rail-expanded: 196px;
+  --base-rail-ic: 46px;
+  --base-rail-svg: 23px;
   --list-w: clamp(260px, 19vw, 340px);
   --nav-w: clamp(204px, 15vw, 252px);
-  --btn-py: 8px;
-  --btn-px: 14px;
-  --btn-sm-py: 5px;
-  --btn-sm-px: 10px;
-  --icon-btn-sz: 32px;
-  --input-py: 9px;
-  --input-px: 11px;
-  --seg-py: 5px;
-  --seg-px: 13px;
-  --sw-w: 42px;
-  --sw-h: 24px;
-  --sw-knob: 18px;
-  --sw-shift: 18px;
-  --page-py: 28px;
+  --base-btn-py: 8px;
+  --base-btn-px: 14px;
+  --base-btn-sm-py: 5px;
+  --base-btn-sm-px: 11px;
+  --base-icon-btn-sz: 33px;
+  --base-input-py: 9px;
+  --base-input-px: 12px;
+  --base-seg-py: 5px;
+  --base-seg-px: 13px;
+  --base-sw-w: 42px;
+  --base-sw-h: 24px;
+  --base-sw-knob: 18px;
+  --base-sw-shift: 18px;
+  --page-py: 26px;
   --page-px: clamp(24px, 3vw, 56px);
   --card-py: 16px;
   --card-px: 18px;
@@ -691,6 +730,12 @@ body {
 #root { height: 100%; background: transparent; overflow: hidden; }
 
 button { font-family: inherit; cursor: pointer; }
+/* Zero-specificity icon scaling: scales standalone <Icon> gently with --chrome-scale
+   while letting explicit layout rules (.rail-ic svg, .empty > svg, etc.) win. */
+:where(svg.af-icon) {
+  width: calc(var(--ic-sz, 24px) * var(--chrome-scale, 1));
+  height: calc(var(--ic-sz, 24px) * var(--chrome-scale, 1));
+}
 /* Accessible keyboard focus indicator (respects custom ember ring on inputs/selects) */
 :where(button, a, [tabindex], [role="button"], [role="combobox"]):focus-visible {
   outline: 2px solid var(--ember);
@@ -958,7 +1003,7 @@ button { font-family: inherit; cursor: pointer; }
   border-radius: 9px; padding: var(--input-py) var(--input-px);
 }
 .search input { border: none; background: none; outline: none; color: var(--text); font-size: var(--text-control); width: 100%; font-family: var(--font-sans); }
-.search svg { width: 15px; height: 15px; color: var(--text-3); flex: none; }
+.search svg { width: calc(15px * var(--chrome-scale)); height: calc(15px * var(--chrome-scale)); color: var(--text-3); flex: none; }
 /* 搜索框内的清空按钮：清零原生 button 内边距，并覆盖 .search svg / .icon-btn svg
    的尺寸冲突，让 X 图标在小尺寸按钮里真正居中、不溢出。 */
 .search .icon-btn { padding: 0; }
@@ -1025,7 +1070,7 @@ button { font-family: inherit; cursor: pointer; }
   border: 1px solid var(--border-strong); color: var(--text-2);
   font-family: var(--font-mono); letter-spacing: .02em;
 }
-.chip svg { width: 12px; height: 12px; flex: none; }
+.chip svg { width: calc(12px * var(--chrome-scale)); height: calc(12px * var(--chrome-scale)); flex: none; }
 .chip.ember { color: var(--ember-text); background: var(--ember-tint); border-color: transparent; }
 .chip.green { color: var(--green-text); background: var(--green-tint); border-color: transparent; }
 .chip.blue { color: var(--blue-text); background: var(--blue-tint); border-color: transparent; }
@@ -1081,7 +1126,7 @@ button { font-family: inherit; cursor: pointer; }
   gap: 14px; color: var(--text-3); text-align: center; padding: 40px;
   font-size: var(--text-body); line-height: var(--leading-normal); font-family: var(--font-sans);
 }
-.empty > svg { width: 54px; height: 54px; opacity: .5; }
+.empty > svg { width: calc(52px * var(--chrome-scale)); height: calc(52px * var(--chrome-scale)); opacity: .5; }
 .empty > div { font-size: var(--text-body); line-height: var(--leading-normal); color: var(--text-3); }
 .empty-line {
   color: var(--text-3); font-size: var(--text-body); line-height: var(--leading-normal); text-align: center;
@@ -2179,7 +2224,7 @@ html[data-theme="light"][data-palette] { --bubble-me-text: #fff6ee; }
 .set-nav-item { display: flex; align-items: center; gap: 9px; padding: 7px 10px; border-radius: 9px; cursor: pointer; color: var(--text-2); font-size: var(--text-control); font-weight: 600; transition: background .12s, color .12s; }
 .set-nav-item:hover { background: var(--surface-hover); color: var(--text); }
 .set-nav-item.active { background: var(--ember-tint); color: var(--ember-text); }
-.set-nav-item svg { width: 16px; height: 16px; }
+.set-nav-item svg { width: calc(16px * var(--chrome-scale)); height: calc(16px * var(--chrome-scale)); }
 .set-nav-group {
   display: flex; align-items: center; gap: 6px;
   padding: 5px 12px; margin: 14px 0 4px; border-radius: 8px; cursor: pointer;

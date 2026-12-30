@@ -14,9 +14,10 @@ import SettingsPage from './pages/Settings';
 import TracePage from './pages/Trace';
 import QuickCapture from './components/QuickCapture';
 import OperatorPanel from './components/OperatorPanel';
+import Toast, { type ToastData } from './components/Toast';
 import { loadOperator } from './operator';
 import { getSystemHealth, getSystemResources, checkClaudeAuth, getBadgeCounts, unreadNotificationCount, getChangeRequest, getIssue, type SystemHealth, type SystemResources } from './services';
-import { THEME_STORAGE_KEY, RAIL_STORAGE_KEY, DENSITY_STORAGE_KEY, QUICK_CAPTURE_SHORTCUT_KEY, VOICE_INPUT_SHORTCUT_KEY, SHORTCUT_CHANGED_EVENT, RES_MONITOR_KEY, RES_MONITOR_CHANGED_EVENT, applyRailMode, applyDensity, oppositeMode, parseRailMode, parseDensity, parseResMonitor, parseTheme, themeIdOf, parseQuickCaptureShortcut, parseVoiceInputShortcut, comboMatchesEvent, formatCombo, type ThemeSelection, type QuickCaptureShortcut } from './theme';
+import { THEME_STORAGE_KEY, RAIL_STORAGE_KEY, DENSITY_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, FONT_SIZE_CHANGED_EVENT, FONT_SIZE_STEP, FONT_SIZE_DEFAULT, QUICK_CAPTURE_SHORTCUT_KEY, VOICE_INPUT_SHORTCUT_KEY, SHORTCUT_CHANGED_EVENT, RES_MONITOR_KEY, RES_MONITOR_CHANGED_EVENT, applyRailMode, applyDensity, applyFontSize, clampFontSize, oppositeMode, parseRailMode, parseDensity, parseFontSize, parseResMonitor, parseTheme, themeIdOf, parseQuickCaptureShortcut, parseVoiceInputShortcut, comboMatchesEvent, formatCombo, type ThemeSelection, type QuickCaptureShortcut } from './theme';
 import { triggerVoiceInput } from './lib/voiceInput';
 
 type Page = 'home' | 'chat' | 'projects' | 'blueprint' | 'delivery' | 'audit' | 'trace' | 'settings';
@@ -123,6 +124,7 @@ export default function App() {
     () => parseVoiceInputShortcut(localStorage.getItem(VOICE_INPUT_SHORTCUT_KEY)),
   );
   const [showOperator, setShowOperator] = useState(false);
+  const [scaleToast, setScaleToast] = useState<ToastData | null>(null);
   const [notifUnread, setNotifUnread] = useState(0);
   const [page,  setPage]  = useState<Page>(() => {
     const saved = sessionStorage.getItem('AutoForge:page') as Page | null;
@@ -225,10 +227,35 @@ export default function App() {
     localStorage.setItem(THEME_STORAGE_KEY, themeIdOf(theme));
   }, [theme]);
 
-  // Apply persisted nav-rail & UI density preferences on startup (Settings updates live).
+  // Apply persisted nav-rail, UI density, & font size preferences on startup.
   useEffect(() => {
     applyRailMode(parseRailMode(localStorage.getItem(RAIL_STORAGE_KEY)));
     applyDensity(parseDensity(localStorage.getItem(DENSITY_STORAGE_KEY)));
+    applyFontSize(parseFontSize(localStorage.getItem(FONT_SIZE_STORAGE_KEY)));
+  }, []);
+
+  // Global font size shortcuts: Ctrl/⌘ + '=' / '-' / '0' adjust body font size live in 1px steps.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      let delta: number | 'reset' | null = null;
+      if (e.code === 'Equal' || e.code === 'NumpadAdd' || e.key === '+') delta = FONT_SIZE_STEP;
+      else if (e.code === 'Minus' || e.code === 'NumpadSubtract') delta = -FONT_SIZE_STEP;
+      else if (e.code === 'Digit0' || e.code === 'Numpad0') delta = 'reset';
+      if (delta === null) return;
+      e.preventDefault();
+      const cur = parseFontSize(localStorage.getItem(FONT_SIZE_STORAGE_KEY));
+      const next = delta === 'reset' ? FONT_SIZE_DEFAULT : clampFontSize(cur + delta);
+      localStorage.setItem(FONT_SIZE_STORAGE_KEY, String(next));
+      applyFontSize(next);
+      window.dispatchEvent(new Event(FONT_SIZE_CHANGED_EVENT));
+      setScaleToast({
+        msg: next === FONT_SIZE_DEFAULT ? `字体大小已重置为 ${FONT_SIZE_DEFAULT}px` : `字体大小 ${next}px（Ctrl+0 重置）`,
+        tone: 'info',
+      });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   // Re-read the titlebar resource-monitor preference when Settings toggles it (live).
@@ -541,6 +568,7 @@ export default function App() {
           onUnreadChange={refreshNotifUnread}
         />
       )}
+      <Toast data={scaleToast} onClose={() => setScaleToast(null)} />
     </div>
   );
 }

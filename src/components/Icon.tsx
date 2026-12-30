@@ -95,8 +95,8 @@ export default function Icon({ name, size = 24, style, className }: IconProps) {
       strokeWidth={2}
       strokeLinecap="round"
       strokeLinejoin="round"
-      style={style}
-      className={className}
+      style={{ ['--ic-sz' as string]: `${size}px`, ...style }}
+      className={className ? `af-icon ${className}` : 'af-icon'}
     >
       {d.split('M').filter(Boolean).map((seg, i) => (
         <path key={i} d={'M' + seg} />
