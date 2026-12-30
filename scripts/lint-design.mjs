@@ -7,7 +7,7 @@
  *  2. Zero unregistered `<Icon name="..." />` literals vs src/components/Icon.tsx.
  *  3. Zero native `<select>`, `window.confirm(`, or `alert(` in UI components/pages.
  *  4. Zero stray hardcoded hex colors in UI JSX styles (outside documented exceptions).
- *  5. WCAG 2.1 AA contrast gate across all 13 palettes × dark/light modes.
+ *  5. WCAG 2.1 AA contrast gate across all 6 popular themes × dark/light modes.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -134,7 +134,7 @@ for (const f of tsFiles) {
   }
 }
 
-// ─── 4. WCAG 2.1 AA Contrast Gate (13 Palettes × Dark / Light) ───────────────
+// ─── 4. WCAG 2.1 AA Contrast Gate (6 Popular Themes × Dark / Light) ──────────
 function hexToRgb(hex) {
   const h = hex.trim().replace(/^#/, '');
   if (h.length === 3) {
@@ -180,8 +180,7 @@ for (const m of cleanCss.matchAll(blockRegex)) {
 }
 
 const PALETTES = [
-  'forge', 'breeze', 'carbon', 'moss', 'harbor', 'rose', 'indigo',
-  'volt', 'copper', 'glacier', 'plum', 'saffron', 'abyss',
+  'claude', 'github', 'linear', 'catppuccin', 'nord', 'tokyo',
 ];
 
 function computeVars(palette, mode) {
@@ -256,6 +255,23 @@ for (const palette of PALETTES) {
           contrastFails++;
           errors.push(`[contrast] ${palette}/${mode} --text-faint (${v['--text-faint']}) on --bg (${bg}) = ${cr.toFixed(2)}:1 (< 3.0:1)`);
         }
+      }
+    }
+    // Primary button & user bubble foregrounds >= 4.5:1
+    for (const [fgTok, bgTok] of [['--on-ember', '--ember'], ['--bubble-me-text', '--bubble-me']]) {
+      const fg = v[fgTok];
+      const bgVal = v[bgTok];
+      if (!fg || !bgVal) continue;
+      const cr = contrastRatio(fg, bgVal);
+      if (cr === null) continue;
+      contrastChecks++;
+      if (cr < minRatio) {
+        minRatio = cr;
+        minInfo = `${palette}/${mode} ${fgTok} (${fg}) on ${bgTok} (${bgVal})`;
+      }
+      if (cr < 4.5) {
+        contrastFails++;
+        errors.push(`[contrast] ${palette}/${mode} ${fgTok} (${fg}) on ${bgTok} (${bgVal}) = ${cr.toFixed(2)}:1 (< 4.5:1)`);
       }
     }
   }

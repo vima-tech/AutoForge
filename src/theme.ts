@@ -1,17 +1,10 @@
 export type ThemePaletteId =
-  | 'forge'
-  | 'breeze'
-  | 'carbon'
-  | 'moss'
-  | 'harbor'
-  | 'rose'
-  | 'indigo'
-  | 'volt'
-  | 'copper'
-  | 'glacier'
-  | 'plum'
-  | 'saffron'
-  | 'abyss';
+  | 'claude'
+  | 'github'
+  | 'linear'
+  | 'catppuccin'
+  | 'nord'
+  | 'tokyo';
 export type ThemeMode = 'dark' | 'light';
 export type ThemeId = `${ThemePaletteId}-${ThemeMode}`;
 
@@ -29,98 +22,50 @@ export interface ThemeSelection {
 }
 
 export const THEME_STORAGE_KEY = 'AutoForge:theme';
+export const DEFAULT_THEME_PALETTE: ThemePaletteId = 'claude';
 
 export const THEME_PALETTES: ThemePalette[] = [
   {
-    id: 'forge',
-    name: 'Forge Ember',
-    subtitle: '当前默认配色，温暖熔炉橙',
-    accent: '#e8772e',
-    swatches: ['#16110d', '#e8772e', '#f1e8d9'],
+    id: 'claude',
+    name: 'Claude 暖纸',
+    subtitle: '默认主题 · 暖炭与羊皮纸底，克制陶土橙焦点',
+    accent: '#d97757',
+    swatches: ['#191816', '#d97757', '#f5f4ef'],
   },
   {
-    id: 'breeze',
-    name: 'Breeze Sky',
-    subtitle: '清爽天空蓝，明亮通透的浅色基调',
-    accent: '#3d9be0',
-    swatches: ['#121a22', '#3d9be0', '#eaf2fa'],
+    id: 'github',
+    name: 'GitHub',
+    subtitle: '经典深蓝灰与纯净浅灰，最通用耐看',
+    accent: '#388bfd',
+    swatches: ['#0d1117', '#388bfd', '#f6f8fa'],
   },
   {
-    id: 'carbon',
-    name: 'Carbon Cyan',
-    subtitle: '冷静碳黑底，青色操作焦点',
-    accent: '#2f9ea3',
-    swatches: ['#101416', '#2f9ea3', '#e7f0ee'],
+    id: 'linear',
+    name: 'Linear 极夜',
+    subtitle: '现代极简石墨黑与靛蓝，利落克制',
+    accent: '#7a86e8',
+    swatches: ['#0f1012', '#7a86e8', '#f5f6f8'],
   },
   {
-    id: 'moss',
-    name: 'Moss Field',
-    subtitle: '苔绿和石墨灰，适合长时间工作',
-    accent: '#5f8f5f',
-    swatches: ['#11170f', '#5f8f5f', '#edf2e7'],
+    id: 'catppuccin',
+    name: 'Catppuccin',
+    subtitle: 'Mocha / Latte 柔和莫兰迪，久看不刺眼',
+    accent: '#89b4fa',
+    swatches: ['#1e1e2e', '#89b4fa', '#eff1f5'],
   },
   {
-    id: 'harbor',
-    name: 'Harbor Steel',
-    subtitle: '港湾蓝灰，强调审计和数据扫描',
-    accent: '#477fb3',
-    swatches: ['#10151c', '#477fb3', '#e8eef5'],
+    id: 'nord',
+    name: 'Nord',
+    subtitle: '北欧极地蓝灰与霜白，专注低疲劳冷调',
+    accent: '#88c0d0',
+    swatches: ['#242933', '#88c0d0', '#eceff4'],
   },
   {
-    id: 'rose',
-    name: 'Rose Alloy',
-    subtitle: '低饱和玫瑰金属，不刺眼',
-    accent: '#b8616f',
-    swatches: ['#181214', '#b8616f', '#f3e9ea'],
-  },
-  {
-    id: 'indigo',
-    name: 'Ink Indigo',
-    subtitle: '墨蓝和珊瑚点缀，夜间层次更硬朗',
-    accent: '#697bb8',
-    swatches: ['#111320', '#697bb8', '#eceefa'],
-  },
-  {
-    id: 'volt',
-    name: 'Volt Matrix',
-    subtitle: '高对比石墨底，荧黄绿强调执行状态',
-    accent: '#b5c84b',
-    swatches: ['#10120e', '#b5c84b', '#f0f2df'],
-  },
-  {
-    id: 'copper',
-    name: 'Copper Slate',
-    subtitle: '冷石板和氧化铜，偏工业控制台',
-    accent: '#b66b4d',
-    swatches: ['#151413', '#b66b4d', '#f1ece6'],
-  },
-  {
-    id: 'glacier',
-    name: 'Glacier Mint',
-    subtitle: '冰川灰白和薄荷蓝，清爽低压',
-    accent: '#4aaca1',
-    swatches: ['#0f1718', '#4aaca1', '#eef7f5'],
-  },
-  {
-    id: 'plum',
-    name: 'Plum Graphite',
-    subtitle: '石墨底配深李子色，冷静但更有张力',
-    accent: '#9b5f8c',
-    swatches: ['#171318', '#9b5f8c', '#f1e8ef'],
-  },
-  {
-    id: 'saffron',
-    name: 'Saffron Signal',
-    subtitle: '暗钢灰和藏红黄，告警与行动感更强',
-    accent: '#c4932f',
-    swatches: ['#15140f', '#c4932f', '#f4efd9'],
-  },
-  {
-    id: 'abyss',
-    name: 'Abyss Coral',
-    subtitle: '深海近黑底，珊瑚色作为唯一热源',
-    accent: '#d46f5f',
-    swatches: ['#0f1518', '#d46f5f', '#eef2f3'],
+    id: 'tokyo',
+    name: 'Tokyo Night',
+    subtitle: 'Tokyo Night / Day，VS Code 热门经典',
+    accent: '#7aa2f7',
+    swatches: ['#1a1b26', '#7aa2f7', '#eaecf2'],
   },
 ];
 
@@ -131,18 +76,22 @@ export function themeIdOf(selection: ThemeSelection): ThemeId {
 }
 
 export function parseTheme(value: string | null | undefined): ThemeSelection {
-  if (!value) return { palette: 'forge', mode: 'dark' };
+  if (!value) return { palette: DEFAULT_THEME_PALETTE, mode: 'dark' };
 
   if (value === 'dark' || value === 'light') {
-    return { palette: 'forge', mode: value };
+    return { palette: DEFAULT_THEME_PALETTE, mode: value };
   }
 
   const [palette, mode] = value.split('-') as [ThemePaletteId | undefined, ThemeMode | undefined];
-  if (palette && paletteIds.has(palette) && (mode === 'dark' || mode === 'light')) {
-    return { palette, mode };
+  if (mode === 'dark' || mode === 'light') {
+    if (palette && paletteIds.has(palette)) {
+      return { palette, mode };
+    }
+    // Gracefully migrate removed legacy palette IDs to the default palette while preserving dark/light mode.
+    return { palette: DEFAULT_THEME_PALETTE, mode };
   }
 
-  return { palette: 'forge', mode: 'dark' };
+  return { palette: DEFAULT_THEME_PALETTE, mode: 'dark' };
 }
 
 export function oppositeMode(mode: ThemeMode): ThemeMode {

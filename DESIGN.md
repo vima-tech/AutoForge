@@ -8,51 +8,51 @@ description: >-
   支持 dark/light 双模式 × 多套 palette 主题切换。
 
 colors:
-  # 强调色（ember / 余烬）—— 全局唯一品牌色，亮色模式自动加深
-  ember: "#e8772e"
-  emberSoft: "#f29a55"
-  emberDeep: "#c2571a"
-  emberText: "#f29a55"        # WCAG AA ≥4.5:1 语义前景文字色（亮色自动加深）
-  onEmber: "#1b120b"          # 实心 ember 底上的前景文字/图标色
-  molten: "linear-gradient(135deg, #f4a93c 0%, #e8772e 55%, #d65f1c 100%)"
-  emberTint: "rgba(232,119,46,.14)"
-  emberTintStrong: "rgba(232,119,46,.22)"
-  emberBorder: "color-mix(in srgb, var(--ember) 34%, transparent)"
+  # 强调色（ember / 主焦点）—— 默认主题「Claude 暖纸」深色为陶土橙，随 6 套经典主题自动切换
+  ember: "#d97757"
+  emberSoft: "#ea987c"
+  emberDeep: "#b85c3e"
+  emberText: "#ea987c"        # WCAG AA ≥4.5:1 语义前景文字色（亮色自动加深）
+  onEmber: "#1c0f0a"          # 实心 ember 底上的前景文字/图标色（AA ≥4.5:1）
+  molten: "var(--ember)"      # 克制纯色主按钮底色（无高饱和渐变）
+  emberTint: "color-mix(in srgb, var(--ember) 14%, transparent)"
+  emberTintStrong: "color-mix(in srgb, var(--ember) 23%, transparent)"
+  emberBorder: "color-mix(in srgb, var(--ember) 40%, transparent)"
 
   # 语义状态色（仅用于状态表达，不作装饰；每个语义色均配 *-text / *-tint / *-border）
-  green: "#4f9d6b"
-  greenSoft: "#6fc090"
-  greenText: "#6fc090"
-  blue: "#4f8ed1"
-  blueText: "#7fb4eb"
-  violet: "#8b7ad8"
-  violetText: "#b1a3ee"
-  red: "#db5a40"
-  redSoft: "#eb806a"
-  redText: "#f08a75"
-  amber: "#e0a32e"
-  amberSoft: "#edba56"
-  amberText: "#edba56"
-  backdrop: "rgba(10,7,4,.58)"  # 模态遮罩色（亮色模式自动减淡）
+  green: "#52996d"
+  greenSoft: "#78c294"
+  greenText: "#78c294"
+  blue: "#5c94cc"
+  blueText: "#85b8eb"
+  violet: "#9e86d4"
+  violetText: "#baa5ea"
+  red: "#d96256"
+  redSoft: "#f08b80"
+  redText: "#f08b80"
+  amber: "#d49f3a"
+  amberSoft: "#e8ba5f"
+  amberText: "#e8ba5f"
+  backdrop: "rgba(0,0,0,.54)" # 模态遮罩色（亮色模式自动减淡）
 
   # 表面层级（dark 默认，由深到浅：bg → surfaceActive）
-  bg: "#16110d"
-  bg1: "#1b150f"
-  bg2: "#211a13"
-  bg3: "#2a2017"
-  surfaceHover: "#322619"
-  surfaceActive: "#3a2c1c"
-  codeBg: "#120d08"
+  bg: "#191816"
+  bg1: "#201e1b"
+  bg2: "#262420"
+  bg3: "#302d28"
+  surfaceHover: "#38342e"
+  surfaceActive: "color-mix(in srgb, var(--bg-3) 76%, var(--ember) 14%)"
+  codeBg: "#131210"
 
   # 文本（由强到弱）
-  text: "#f1e8d9"
-  text2: "#b8a78f"
-  text3: "#8a7964"
-  textFaint: "#5f5343"
+  text: "#f0ece4"
+  text2: "#c2bab0"
+  text3: "#999086"
+  textFaint: "#756e65"
 
   # 描边
-  border: "rgba(255,206,150,.10)"
-  borderStrong: "rgba(255,206,150,.18)"
+  border: "rgba(244,236,224,.09)"
+  borderStrong: "rgba(244,236,224,.18)"
 
 typography:
   display:
@@ -133,10 +133,10 @@ components:
     backgroundColor: "{colors.surfaceHover}"
     border: "1px solid {colors.textFaint}"
   btnPrimary:
-    backgroundColor: "{colors.molten}"
-    textColor: "{colors.bg}"   # 深色文字压在熔岩渐变上
+    backgroundColor: "{colors.ember}"
+    textColor: "{colors.onEmber}"
     border: none
-    elevation: "0 3px 12px {colors.emberTintStrong}"
+    elevation: "{elevation.shadowSm}"
   btnGhost:
     backgroundColor: transparent
     border: "1px solid transparent"
@@ -226,13 +226,12 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 
 ## Colors
 
-**强调色 — ember（余烬）**：全局唯一品牌色。实色用 `--ember`，前景文字用 `--ember-text`（已校验全 13 套 palette × 深/浅 ≥ 4.5:1），实心底上前景色用 `--on-ember`，主按钮等用 `--molten`
-熔岩渐变，背景着色用 `--ember-tint` / `--ember-tint-strong`，描边用 `--ember-border`。亮色模式下 ember 自动加深以保对比。
+**强调色 — ember（主焦点）**：全局唯一强调色。实色用 `--ember`，前景文字用 `--ember-text`（已校验全 6 套经典主题 × 深/浅 ≥ 4.5:1），实心底上前景色用 `--on-ember`，主按钮统一走克制纯色 `--molten`（映射到 `var(--ember)`），背景着色用 `--ember-tint` / `--ember-tint-strong`，描边用 `--ember-border`。亮色模式下主色自动加深以保对比。
 
 ```
---ember #e8772e   --ember-soft #f29a55   --ember-deep #c2571a   --ember-text #f29a55
---molten linear-gradient(135deg, #f4a93c, #e8772e, #d65f1c)
---ember-tint rgba(232,119,46,.14)   --ember-tint-strong rgba(232,119,46,.22)
+--ember #d97757   --ember-soft #ea987c   --ember-deep #b85c3e   --ember-text #ea987c
+--molten var(--ember)   --on-ember #1c0f0a
+--ember-tint color-mix(in srgb, var(--ember) 14%, transparent)
 ```
 
 **语义状态色**：只在表达状态/类别时使用（成功、进行中、错误、信息……），不得当装饰色铺设。所有文字/图标前景统一走 `*-text`（而非裸 `--green/--amber/--red`），底色与描边统一走由 `color-mix()` 自动派生的 `*-tint` / `*-border`。
@@ -243,20 +242,20 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 --violet / --violet-text 次级分类    （均配 *-tint 与 *-border 派生 token）
 ```
 
-**表面层级（dark 默认）**：用层级而非边框堆叠来区分容器。由深到浅：
+**表面层级（dark 默认 · Claude 暖纸）**：用层级而非边框堆叠来区分容器。由深到浅：
 
 ```
---bg #16110d → --bg-1 #1b150f → --bg-2 #211a13 → --bg-3 #2a2017
---surface-hover #322619   --surface-active #3a2c1c   --code-bg #120d08
+--bg #191816 → --bg-1 #201e1b → --bg-2 #262420 → --bg-3 #302d28
+--surface-hover #38342e   --code-bg #131210
 ```
 - `--bg` 内容区底；`--bg-1` 列表栏；`--bg-2` 卡片/面板；`--bg-3` 输入框/分段控件/按钮底。
 
-**文本**：四级灰阶，均带暖调。`--text` 主文 / `--text-2` 次要 / `--text-3` 辅助、标签 / `--text-faint` 最弱、占位。
+**文本**：四级明度阶梯。`--text` 主文 / `--text-2` 次要 / `--text-3` 辅助、标签 / `--text-faint` 最弱、占位。
 
-**描边**：`--border`（极淡，默认分隔）与 `--border-strong`（输入框、可交互边界）。描边是带暖橙的半透明白，不是纯灰。
+**描边**：`--border`（极淡，默认分隔）与 `--border-strong`（输入框、可交互边界）。
 
-**主题机制**：`[data-theme="dark|light"]` × `[data-palette="carbon|moss|harbor|rose|indigo|volt|copper|glacier|plum|saffron|abyss|…"]`
-每套 palette 重定义全部变量（含把 ember 替换为该主题的强调色）。**编写组件时只引用变量名，主题切换将自动生效**——
+**主题机制**：`[data-theme="dark|light"]` × `[data-palette="claude|github|linear|catppuccin|nord|tokyo"]`（6 套经典流行主题 × 深/浅共 12 组，默认 `claude-dark`）。
+每套 palette 完整重定义表面、文字、主强调色与语义状态色。**编写组件时只引用变量名，主题切换将自动生效**——
 绝不在组件里写死十六进制色。
 
 ## Typography
@@ -336,7 +335,7 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 > 组件类已在 `src/index.css` 定义；新页面**复用类名**，不要另起炉灶写平行样式。
 
 - **Button `.btn`**：bg-3 底 + border-strong 边 + 10px 圆角，control 字号 600。
-  - `.btn-primary` 熔岩渐变 + 深色字 + ember 阴影（页面主操作，每屏≤1个主按钮）。
+  - `.btn-primary` 纯色 `--ember` 底 + `--on-ember` 高对比文字 + 轻量 `--shadow-sm`（页面主操作，每屏≤1个主按钮）。
   - `.btn-accent` 次级强调按钮（ember-tint 底 + ember-text 字，用于卡片内「保存」/行内操作，不抢占 `.btn-primary`）。
   - `.btn-ghost` 透明；`.btn-danger` 红色危险操作；`.btn-sm` 紧凑；`.icon-btn` 32px 方形图标按钮。
   - 全局键盘焦点环：`:focus-visible` 统一 `2px solid var(--ember)` + `outline-offset: 2px`。
@@ -361,7 +360,7 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 1. `src/index.css` 与 `src/**/*.tsx` 零未定义 CSS 变量；
 2. 所有 `<Icon name="..." />` 均在 `src/components/Icon.tsx` 中注册；
 3. 零原生 `<select>`、零 `alert()` / `window.confirm()`、零越界硬编码 `#hex`；
-4. 全部 13 套 palette × dark/light 的所有文本与语义前景 token 满足 WCAG AA（≥ 4.5:1，faint ≥ 3.0:1）。
+4. 全部 6 套经典主题 × dark/light 的文本、语义前景、主按钮与气泡对比度均满足 WCAG AA（≥ 4.5:1，faint ≥ 3.0:1）。
 
 动效：入场 `.rise`（translateY 9px，.34s）、`typing` 三点、carousel 滚入。全部尊重
 `prefers-reduced-motion` 与 `[data-motion="off"]`。交互过渡统一 .08–.18s。
