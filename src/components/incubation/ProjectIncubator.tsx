@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { incubation, type Project } from '../../services';
+import Reading from './Reading';
+import type { ReadingMode } from './guide';
+import { incubation, type Project, type BlueprintDraftSummary } from '../../services';
 import {
   requirement,
   pack,
@@ -22,6 +24,10 @@ import { apply, downstream, kinds, label, names, outcomes, propose, ready, stats
 
 type Props = {
   project: Project;
+  mode: 'project' | ReadingMode;
+  setMode: (mode: 'project' | ReadingMode) => void;
+  drafts: BlueprintDraftSummary[];
+  onDraft: (id: string) => void;
   onOpenAudit?: (pid: string, issue: string) => void;
   onOpenDelivery?: (pid: string) => void;
 };
@@ -47,7 +53,7 @@ const status: Record<string, string> = {
   deferred: '暂缓',
 };
 
-export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery }: Props) {
+export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery, mode, setMode, drafts, onDraft }: Props) {
   const pid = project.id;
   const [view, setView] = useState<View>();
   const [step, setStep] = useState(0);
@@ -123,6 +129,16 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery 
       </div>
     );
   const { board, revision, checks } = view;
+  if (mode !== 'project' && !modal) {
+    return <Reading project={project} view={view} mode={mode} switchMode={setMode}
+      busy={busy} error={error} refresh={() => run(refresh)}
+      drafts={drafts} onDraft={onDraft}
+      inspect={(group, id) => {
+        go(group, id, !id || group === 'sources' ? 0 : 1);
+        setShowImport(!id);
+        setMode('project');
+      }} />;
+  }
   const { owners } = summary;
   const tabs: Group[] =
     step === 0
@@ -537,7 +553,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery 
                 </tr>
               </thead>
               <tbody>
-                {visible.slice(0, limit).map((r) => {
+                {visible.slice(0, Math.max(limit, visible.findIndex(r => r.id === active) + 1)).map((r) => {
                   const v = rows.get(r.id);
                   const state = v?.link?.cr_status || v?.link?.status || '';
                   return (

@@ -12,13 +12,16 @@ import { listProjects, listBlueprintDrafts, deleteBlueprintDraft, type Project, 
  * 编码开发后落为 issue + CR，状态（编码中/待审核/已实现）回链到卡片。
  */
 export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, onOpenDelivery }: {
-  target?: { projectId: string } | null;
+  target?: { projectId: string; learn?: boolean } | null;
   onTargetConsumed?: () => void;
   onOpenAudit?: (projectId: string, issueId: string) => void;
   onOpenDelivery?: (projectId: string, opts?: { stage?: string; draftId?: string }) => void;
 }) {
-  const [projectMode, setProjectMode] = useState(() => sessionStorage.getItem('AutoForge:incubator') === 'project');
-  useEffect(() => { sessionStorage.setItem('AutoForge:incubator', projectMode ? 'project' : 'quick'); }, [projectMode]);
+  const [mode, setMode] = useState<'quick' | 'project' | 'features' | 'learn'>(() => {
+    const saved = sessionStorage.getItem('AutoForge:incubator');
+    return saved === 'project' || saved === 'features' || saved === 'learn' ? saved : 'quick';
+  });
+  useEffect(() => { sessionStorage.setItem('AutoForge:incubator', mode); }, [mode]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -44,20 +47,25 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
     } catch { /* keep empty */ }
     finally { setLoadingProjects(false); }
   };
+  const draftRequest = useRef(0);
   const loadDrafts = async (pid: string) => {
+    const request = ++draftRequest.current;
     setLoadingDrafts(true);
-    try { setDrafts(await listBlueprintDrafts(pid)); }
-    catch { setDrafts([]); }
-    finally { setLoadingDrafts(false); }
+    try {
+      const data = await listBlueprintDrafts(pid);
+      if (request === draftRequest.current) setDrafts(data);
+    } catch { if (request === draftRequest.current) setDrafts([]); }
+    finally { if (request === draftRequest.current) setLoadingDrafts(false); }
   };
 
   useEffect(() => { void loadProjects(); }, []);
-  useEffect(() => { if (activeId) void loadDrafts(activeId); }, [activeId]);
+  useEffect(() => { setDrafts([]); if (activeId) void loadDrafts(activeId); }, [activeId]);
 
   // 跨页深链：Projects「项目蓝图」按钮 → 选中该项目并回到列表。
   useEffect(() => {
     if (!target) return;
     setActiveId(target.projectId);
+    if (target.learn) setMode('learn');
     setSelectedDraftId(null); setIsNew(false);
     onTargetConsumed?.();
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -99,7 +107,7 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
   return (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
       {/* 头栏：孵化台标识 + 紧凑项目选择器 + 新建需求 */}
-      <div className="audit-top audit-head-main">
+      <div className="audit-top audit-head-main" style={{ flexWrap: 'wrap', height: 'auto', minHeight: 'var(--head-h)', rowGap: 'var(--btn-sm-py)' }}>
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
           <span className="en">INCUBATOR</span><span className="cn">· 需求孵化台</span>
         </div>
@@ -132,11 +140,12 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
             </div>
           )}
         </div>
-        <div className="seg">
-          <button className={!projectMode ? 'on' : ''} onClick={() => setProjectMode(false)}>快速孵化</button>
-          <button className={projectMode ? 'on' : ''} onClick={() => setProjectMode(true)}>项目孵化</button>
+        <div className="seg inc-wrap">
+          {([['quick', '快速孵化'], ['project', '项目孵化'], ['features', '功能清单'], ['learn', '项目学习']] as const).map(([key, name]) =>
+            <button key={key} className={mode === key ? 'on' : ''} onClick={() => setMode(key)}>{name}</button>
+          )}
         </div>
-        {!projectMode && <button className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} disabled={!active} onClick={() => { setIsNew(true); setSelectedDraftId(null); }}>
+        {mode === 'quick' && <button className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} disabled={!active} onClick={() => { setIsNew(true); setSelectedDraftId(null); }}>
           <Icon name="plus" size={14} />新建需求改动
         </button>}
       </div>
@@ -146,8 +155,9 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
         <div className="blueprint-grid-wrap">
         {!active ? (
           <div className="empty"><Icon name="layers" size={40} style={{ opacity: .3 }} /><div>先在「项目管理」添加一个项目</div></div>
-        ) : projectMode ? (
-          <ProjectIncubator key={active.id} project={active} onOpenAudit={onOpenAudit} onOpenDelivery={onOpenDelivery} />
+        ) : mode !== 'quick' ? (
+          <ProjectIncubator key={active.id} project={active} mode={mode} setMode={setMode}
+            drafts={drafts.filter(d => d.project_id === active.id)} onDraft={setSelectedDraftId} onOpenAudit={onOpenAudit} onOpenDelivery={onOpenDelivery} />
         ) : loadingDrafts ? (
           <div className="empty"><Icon name="refresh" size={26} style={{ opacity: .4 }} /><div>载入需求…</div></div>
         ) : drafts.length === 0 ? (

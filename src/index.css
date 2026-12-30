@@ -2564,3 +2564,20 @@ span.inc-clip { font-size: var(--text-label); color: var(--text-3); }
 .inc-warn { color: var(--amber-text); }
 
 .seg.inc-wrap { flex-wrap: wrap; }
+
+/* 人工核对与分节学习 */
+.reading-split { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.reading-row {
+  display: grid; gap: var(--btn-sm-py); grid-template-columns: minmax(0,1fr);
+  width: 100%; padding: var(--row-py) var(--row-px); text-align: left;
+  color: var(--text-2); font-size: var(--text-control); background: transparent;
+  cursor: pointer; border: 0; border-bottom: 1px solid var(--border);
+}
+.reading-row:hover { background: var(--surface-hover); }
+.reading-row.on { background: var(--ember-tint); box-shadow: inset var(--btn-sm-py) 0 var(--ember); }
+.reading-row strong { font-size: var(--text-body); line-height: var(--leading-normal); }
+.reading-row:focus-visible { outline-offset: calc(-1 * var(--btn-sm-py)); }
+@container (max-width: 48rem) {
+  .reading-split { grid-template-columns: minmax(0,1fr); }
+  .reading-split .inc-list { max-height: 26vh; }
+}

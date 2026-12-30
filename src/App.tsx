@@ -154,9 +154,9 @@ export default function App() {
     sessionStorage.setItem('AutoForge:page', 'audit');
   }, []);
   // 跨页跳转：Projects 的「项目蓝图」按钮 → 蓝图页并选中该项目。
-  const [blueprintTarget, setBlueprintTarget] = useState<{ projectId: string } | null>(null);
-  const goToBlueprint = useCallback((projectId: string) => {
-    setBlueprintTarget({ projectId });
+  const [blueprintTarget, setBlueprintTarget] = useState<{ projectId: string; learn?: boolean } | null>(null);
+  const goToBlueprint = useCallback((projectId: string, learn = false) => {
+    setBlueprintTarget({ projectId, learn });
     setPage('blueprint');
     sessionStorage.setItem('AutoForge:page', 'blueprint');
   }, []);

@@ -391,3 +391,7 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 ### 项目孵化
 
 项目孵化复用 `.seg` 步骤、`.data-table` 清单、`.panel` 详情和 Modal。使用 `.inc-split` 随容器宽度切换双栏与单栏，`.inc-metrics` 分列显示需求、场景、存量与发布数据。选中行使用 ember 浅底，待核原因用琥珀语义色。间距由现有 row、card 和 btn 密度变量控制。
+
+### 功能清单与项目学习
+
+两种阅读模式共用项目孵化台的分段导航、筛选器和详情面板。`.reading-split` 在宽屏按 2∶3 显示目录和正文，窄屏将目录收至正文上方。`.reading-row` 用 ember 浅底与内侧标记表示当前项。已读、需复核和验收状态分别显示，阅读记录不代替审核决定。

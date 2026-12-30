@@ -1484,7 +1484,7 @@ function ProjectNavItem({ project, active, onClick }: {
 
 type Tab = 'info' | 'materials' | 'intake' | 'spec' | 'config';
 
-export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (projectId: string) => void } = {}) {
+export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (projectId: string, learn?: boolean) => void } = {}) {
   const [projects, setProjects]         = useState<Project[]>([]);
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState('');
@@ -1675,6 +1675,9 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
                     </button>
                     <button className="btn btn-sm" onClick={() => onOpenBlueprint?.(selectedProject.id)} title="到「需求孵化台」：把大需求改动炼成 PRD / 规格 / 任务并一键编码开发">
                       <Icon name="layers" size={13} />需求孵化台
+                    </button>
+                    <button className="btn btn-sm" onClick={() => onOpenBlueprint?.(selectedProject.id, true)}>
+                      <Icon name="layers" size={13} />项目学习
                     </button>
                     <button className="btn btn-sm" onClick={() => setEditProject(selectedProject)}>
                       <Icon name="edit" size={13} />编辑
