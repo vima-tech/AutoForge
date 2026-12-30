@@ -98,29 +98,31 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
   // ── 列表视图 ──
   return (
     <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-      {/* 头栏：孵化台标识 + 项目选择器 + 新建需求 */}
-      <div className="audit-top">
+      {/* 头栏：孵化台标识 + 紧凑项目选择器 + 新建需求 */}
+      <div className="audit-top audit-head-main">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
           <span className="en">INCUBATOR</span><span className="cn">· 需求孵化台</span>
         </div>
-        <div style={{ position: 'relative', minWidth: 200, maxWidth: 300 }} ref={projRef}>
+        <div style={{ position: 'relative' }} ref={projRef}>
           {active ? (
-            <div className="proj-select" onClick={() => setProjOpen(o => !o)} style={{ cursor: 'pointer', padding: '5px 10px', gap: 8 }}>
-              <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{active.name[0]}</div>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div className="proj-name" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{active.name}</div>
-                <div className="proj-meta" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{active.description || active.slug}</div>
-              </div>
-              <Icon name="chevDown" size={15} style={{ color: 'var(--text-3)', flexShrink: 0, transition: 'transform .15s', transform: projOpen ? 'rotate(180deg)' : 'none' }} />
-            </div>
+            <button
+              type="button"
+              className={'proj-select-inline' + (projOpen ? ' open' : '')}
+              onClick={() => setProjOpen(o => !o)}
+              title={active.description ? `${active.name} · ${active.description}` : active.name}
+            >
+              <span className="proj-select-inline-logo">{active.name[0]}</span>
+              <span className="proj-select-inline-name">{active.name}</span>
+              <Icon name="chevDown" size={13} style={{ color: 'var(--text-3)', flexShrink: 0, transition: 'transform .15s', transform: projOpen ? 'rotate(180deg)' : 'none' }} />
+            </button>
           ) : (
-            <div className="empty-compact" style={{ padding: '8px 10px' }}>{loadingProjects ? '载入项目…' : '暂无项目'}</div>
+            <span style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)' }}>{loadingProjects ? '载入项目…' : '暂无项目'}</span>
           )}
           {projOpen && (
-            <div className="mention-pop" style={{ left: 0, right: 0, top: 'calc(100% + 6px)', bottom: 'auto', width: '100%', marginBottom: 0, maxHeight: 360, overflowY: 'auto' }}>
+            <div className="mention-pop" style={{ left: 0, right: 'auto', top: 'calc(100% + 6px)', bottom: 'auto', minWidth: 240, maxWidth: 340, marginBottom: 0, maxHeight: 360, overflowY: 'auto' }}>
               {projects.map(p => (
                 <div key={p.id} className="mention-row" onClick={() => { setActiveId(p.id); setProjOpen(false); }}>
-                  <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 28, height: 28, fontSize: 'var(--text-label)', borderRadius: 8 }}>{p.name[0]}</div>
+                  <div className="proj-logo" style={{ background: 'var(--ember)', color: 'var(--on-ember)', width: 26, height: 26, fontSize: 'var(--text-label)', borderRadius: 7 }}>{p.name[0]}</div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div className="nm" style={{ display: 'flex', alignItems: 'center', gap: 5 }}>{p.name}{p.id === activeId && <span style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--ember)', display: 'inline-block' }} />}</div>
                     <div className="rl">{p.description || p.slug}</div>
@@ -143,13 +145,13 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
       <div className="scroll" style={{ flex: 1, overflowY: 'auto' }}>
         <div className="blueprint-grid-wrap">
         {!active ? (
-          <div className="empty" style={{ height: '60%' }}><Icon name="layers" size={40} style={{ opacity: .3 }} /><div>先在「项目管理」添加一个项目</div></div>
+          <div className="empty"><Icon name="layers" size={40} style={{ opacity: .3 }} /><div>先在「项目管理」添加一个项目</div></div>
         ) : projectMode ? (
           <ProjectIncubator key={active.id} project={active} onOpenAudit={onOpenAudit} onOpenDelivery={onOpenDelivery} />
         ) : loadingDrafts ? (
-          <div className="empty" style={{ height: '40%' }}><Icon name="refresh" size={26} style={{ opacity: .4 }} /><div>载入需求…</div></div>
+          <div className="empty"><Icon name="refresh" size={26} style={{ opacity: .4 }} /><div>载入需求…</div></div>
         ) : drafts.length === 0 ? (
-          <div className="empty" style={{ height: '50%', gap: 12 }}>
+          <div className="empty" style={{ gap: 12 }}>
             <Icon name="layers" size={40} style={{ opacity: .3 }} />
             <div>还没有大需求改动。点右上角「新建需求改动」，把一段大需求炼成 PRD / 规格 / 任务并一键编码。</div>
           </div>

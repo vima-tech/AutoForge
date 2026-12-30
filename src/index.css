@@ -1892,6 +1892,26 @@ html[data-theme="light"][data-palette] { --bubble-me-text: #fff6ee; }
   background: var(--bg-3); border: 1px solid var(--border-strong); cursor: pointer; transition: border-color .14s;
 }
 .proj-select:hover { border-color: var(--text-faint); }
+/* 顶栏单行紧凑项目选择器：与 .btn-sm / .seg 同高，在 48px 页头中上下留白协调不拥挤 */
+.proj-select-inline {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: var(--btn-sm-py) 9px var(--btn-sm-py) 5px;
+  border-radius: 9px; background: var(--bg-3); border: 1px solid var(--border-strong);
+  color: var(--text); cursor: pointer; max-width: clamp(180px, 22vw, 320px);
+  transition: border-color .14s, background .14s, box-shadow .14s;
+}
+.proj-select-inline:hover { border-color: var(--text-faint); background: var(--surface-hover); }
+.proj-select-inline.open { border-color: var(--ember); box-shadow: 0 0 0 3px var(--ember-tint); }
+.proj-select-inline-logo {
+  width: 20px; height: 20px; border-radius: 6px; flex: none;
+  display: grid; place-items: center;
+  background: var(--ember); color: var(--on-ember);
+  font-family: var(--font-display); font-weight: 800; font-size: var(--text-micro);
+}
+.proj-select-inline-name {
+  font-size: var(--text-control); font-weight: 600; line-height: 1.2;
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .proj-logo { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; font-family: var(--font-display); font-weight: 800; flex: none; }
 .proj-name { font-weight: 700; font-size: var(--text-body); }
 .proj-meta { font-size: var(--text-caption); color: var(--text-3); font-family: var(--font-mono); margin-top: 1px; }
@@ -2536,9 +2556,12 @@ html[data-theme="light"][data-palette] { --bubble-me-text: #fff6ee; }
 .blueprint-grid-wrap {
   max-width: var(--page-max);
   width: 100%;
+  min-height: 100%;
   margin: 0 auto;
   padding: var(--page-py) var(--page-px) 36px;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 .blueprint-grid {
   display: grid;
