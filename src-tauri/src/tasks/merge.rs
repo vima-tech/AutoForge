@@ -694,6 +694,7 @@ pub async fn enqueue_merge_pipeline(db: &Db, tx: &JobSender, cr_id: &str, reason
 }
 
 pub async fn run(db: &Db, tx: &JobSender, sink: &std::sync::Arc<dyn crate::core::event::EventSink>, cr_id: &str) -> Result<()> {
+    crate::commands::incubation::pipeline::check_cr(db, cr_id, true).await?;
     // Load worktree session
     let session = sqlx::query_as::<_, crate::models::worktree::WorktreeSession>(
         "SELECT * FROM worktree_sessions WHERE change_request_id=? ORDER BY rowid DESC LIMIT 1",
@@ -782,6 +783,7 @@ pub async fn run(db: &Db, tx: &JobSender, sink: &std::sync::Arc<dyn crate::core:
 /// 安全门；通过则落 `tested_dev_sha` + 置 `merge_ready` 并入队 Merge(land)。开关关闭时兜底走
 /// legacy `run()`（自带 merge_lock，行为不变）。
 pub async fn premerge_run(db: &Db, tx: &JobSender, sink: &std::sync::Arc<dyn crate::core::event::EventSink>, cr_id: &str) -> Result<()> {
+    crate::commands::incubation::pipeline::check_cr(db, cr_id, true).await?;
     if !crate::core::gate::parallel_premerge_enabled(db).await {
         return run(db, tx, sink, cr_id).await;
     }
@@ -868,6 +870,7 @@ pub async fn premerge_run(db: &Db, tx: &JobSender, sink: &std::sync::Arc<dyn cra
 /// 据此直落 / 独立直落 / 重叠补测 / 冲突回退；通过则 `land_core` 落地。只在 CR 已 premerge
 /// （`tested_dev_sha` 存在、状态 `merge_ready`）时由派发表路由到此。
 pub async fn land_run(db: &Db, tx: &JobSender, sink: &std::sync::Arc<dyn crate::core::event::EventSink>, cr_id: &str) -> Result<()> {
+    crate::commands::incubation::pipeline::check_cr(db, cr_id, true).await?;
     let cr = sqlx::query_as::<_, crate::models::change_request::ChangeRequest>(
         "SELECT * FROM change_requests WHERE id=?",
     )
@@ -1201,6 +1204,7 @@ async fn run_premerge_gates(
     cr_id: &str,
 ) -> Result<GateResult> {
     // ── Phase 1：合并前自动把 dev 并入 CR 分支 ──────────────────────────────
+    crate::commands::incubation::pipeline::verify_head(db, cr_id).await?;
     let dev_merged = match sync_dev_into_worktree(
         &session.worktree_path,
         &session.branch_name,
@@ -1381,7 +1385,20 @@ async fn land_core(
         None => default_merge_message(db, cr).await,
     };
 
-    let merge_commit = match land_on_dev(&git, project, session, cr_id, dev_is_live, &merge_msg).await
+    // 项目包只合入二审所见的不可变提交，避免分支在校验和实际合并之间前进。
+    let mut approved_session = session.clone();
+    if let Some(sha) = crate::commands::incubation::pipeline::verify_head(db, cr_id).await? {
+        approved_session.branch_name = sha;
+    }
+    let merge_commit = match land_on_dev(
+        &git,
+        project,
+        &approved_session,
+        cr_id,
+        dev_is_live,
+        &merge_msg,
+    )
+    .await
     {
         Ok(sha) => sha,
         Err((merge_code, merge_err)) => {

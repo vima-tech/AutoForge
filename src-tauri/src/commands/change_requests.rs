@@ -1,3 +1,4 @@
+use crate::commands::incubation::pipeline;
 use crate::core::event::SharedSink;
 use crate::core::git::GitProxy;
 use crate::models::change_request::{ChangeRequest, Review1Decision, Review2Decision};
@@ -341,6 +342,9 @@ pub async fn get_merge_conflict(
 /// 若此时 dev 已含解（或冲突已消）即可干净落地。
 #[autoforge_macros::command]
 pub async fn retry_merge(cr_id: String, state: &AppState) -> Result<(), String> {
+    pipeline::verify_head(&state.db, &cr_id)
+        .await
+        .map_err(|e| e.to_string())?;
     // 状态守卫（对齐 revert_change_request 的原子门）：仅从失败态重试，避免把已合并/合并中/
     // 其他状态的 CR 错误重置为 pending_merge 并重新入队（覆盖有效状态、重复合并）。
     let guarded = sqlx::query(
@@ -444,6 +448,19 @@ pub async fn review_1(
     decision: Review1Decision,
     state: &AppState,
 ) -> Result<ChangeRequest, String> {
+    if decision.decision != "approved" && pipeline::project_issue(&issue_id) {
+        pipeline::decline(
+            &state.db,
+            &issue_id,
+            None,
+            decision.admin_id.as_deref().unwrap_or("admin"),
+            decision.suggestions.as_deref(),
+            false,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        return Err("Issue rejected".into());
+    }
     if decision.decision == "approved" {
         let admin_id = decision.admin_id.unwrap_or_else(|| "admin".to_string());
         approve_issue_review_1(
@@ -452,6 +469,7 @@ pub async fn review_1(
             &issue_id,
             decision.suggestions.as_deref(),
             &admin_id,
+            decision.incubation_stamp.as_deref(),
         )
         .await
     } else {
@@ -501,7 +519,13 @@ async fn approve_issue_review_1(
     issue_id: &str,
     suggestions: Option<&str>,
     admin_id: &str,
+    seen: Option<&str>,
 ) -> Result<ChangeRequest, String> {
+    if pipeline::project_issue(issue_id) {
+        return pipeline::approve(db, job_tx, issue_id, suggestions, admin_id, seen)
+            .await
+            .map_err(|e| e.to_string());
+    }
     // Load issue to get project
     let issue = sqlx::query_as::<_, crate::models::issue::Issue>("SELECT * FROM issues WHERE id=?")
         .bind(issue_id)
@@ -553,6 +577,9 @@ pub(crate) async fn create_cr_for_issue(
     admin_id: &str,
     work_context: Option<&str>,
 ) -> Result<ChangeRequest, String> {
+    if pipeline::project_issue(&issue.id) {
+        return Err("项目包必须先通过人工需求审核".into());
+    }
     let issue_id = issue.id.as_str();
     let cr_id = Uuid::new_v4().to_string();
     sqlx::query(
@@ -637,6 +664,7 @@ pub async fn review_1_batch(
     issue_ids: Vec<String>,
     suggestions: Option<String>,
     admin_id: Option<String>,
+    incubation_stamps: Option<std::collections::HashMap<String, String>>,
     state: &AppState,
 ) -> Result<Review1BatchResult, String> {
     let admin_id = admin_id.unwrap_or_else(|| "admin".to_string());
@@ -649,6 +677,10 @@ pub async fn review_1_batch(
             &issue_id,
             suggestions.as_deref(),
             &admin_id,
+            incubation_stamps
+                .as_ref()
+                .and_then(|m| m.get(&issue_id))
+                .map(String::as_str),
         )
         .await
         {
@@ -725,6 +757,9 @@ pub async fn review_1_merge(
     force_unrelated: Option<bool>,
     state: &AppState,
 ) -> Result<ChangeRequest, String> {
+    if issue_ids.iter().any(|id| pipeline::project_issue(id)) {
+        return Err("项目包须独立审核，可用批量逐项通过".into());
+    }
     let admin_id = admin_id.unwrap_or_else(|| "admin".to_string());
     let suggestions = suggestions.filter(|s| !s.trim().is_empty());
     let db = &state.db;
@@ -928,6 +963,9 @@ pub async fn detach_and_requeue(
     app: SharedSink,
     state: &AppState,
 ) -> Result<ChangeRequest, String> {
+    if pipeline::project_cr(&cr_id) || pipeline::project_issue(&issue_id) {
+        return Err("项目包不允许摘除原单关联".into());
+    }
     let db = &state.db;
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
@@ -1053,6 +1091,7 @@ async fn approve_cr_review_2(
     suggestions: Option<&str>,
     commit_message: Option<&str>,
     admin_id: &str,
+    seen: Option<&str>,
 ) -> Result<ChangeRequest, String> {
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(cr_id)
@@ -1076,29 +1115,52 @@ async fn approve_cr_review_2(
         None
     };
 
-    // 原子认领：仅 pending_code_review→pending_merge，且只有一个并发调用能 rows_affected>0。
-    // 上面的预检查只给出友好报错；真正的并发门是这条带 status 条件的 UPDATE——否则两次几乎
-    // 同时的审核通过会双双越过预检查，各自重复记审计、重复入队合并、并**两次** release_pending_review
-    // （污染并发计数器，使其虚高、永久挤占审核槽位）。
-    let claimed = sqlx::query(
-        "UPDATE change_requests SET status='pending_merge', admin_suggestions_2=?, merge_commit_message=?, admin_id=?, approved_at=datetime('now'), updated_at=datetime('now') WHERE id=? AND status='pending_code_review'"
-    )
-    .bind(suggestions.unwrap_or(""))
-    .bind(&merge_msg)
-    .bind(admin_id)
-    .bind(cr_id)
-    .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    if claimed.rows_affected() == 0 {
-        return Err("变更请求状态已变化，不可重复审核通过".to_string());
-    }
+    if pipeline::project_cr(cr_id) {
+        pipeline::second(
+            db,
+            cr_id,
+            &cr.issue_id,
+            admin_id,
+            suggestions,
+            &merge_msg,
+            seen,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        record_review_2_outcome(db, cr_id, true).await;
+    } else {
+        // 原子认领：仅 pending_code_review→pending_merge，且只有一个并发调用能 rows_affected>0。
+        // 上面的预检查只给出友好报错；真正的并发门是这条带 status 条件的 UPDATE——否则两次几乎
+        // 同时的审核通过会双双越过预检查，各自重复记审计、重复入队合并、并**两次** release_pending_review
+        // （污染并发计数器，使其虚高、永久挤占审核槽位）。
+        let claimed = sqlx::query(
+            "UPDATE change_requests SET status='pending_merge', admin_suggestions_2=?, merge_commit_message=?, admin_id=?, approved_at=datetime('now'), updated_at=datetime('now') WHERE id=? AND status='pending_code_review'"
+        )
+        .bind(suggestions.unwrap_or(""))
+        .bind(&merge_msg)
+        .bind(admin_id)
+        .bind(cr_id)
+        .execute(db)
+        .await
+        .map_err(|e| e.to_string())?;
+        if claimed.rows_affected() == 0 {
+            return Err("变更请求状态已变化，不可重复审核通过".to_string());
+        }
 
-    // 以下副作用仅「认领成功」的那一个调用执行一次。
-    record_review_2_outcome(db, cr_id, true).await;
-    // 合并 CR：全部成员需求各记一条「review_2 approved」审计。
-    record_admin_decision_all(db, &cr.project_id, cr_id, "review_2", "approved", admin_id, suggestions)
+        // 以下副作用仅「认领成功」的那一个调用执行一次。
+        record_review_2_outcome(db, cr_id, true).await;
+        // 合并 CR：全部成员需求各记一条「review_2 approved」审计。
+        record_admin_decision_all(
+            db,
+            &cr.project_id,
+            cr_id,
+            "review_2",
+            "approved",
+            admin_id,
+            suggestions,
+        )
         .await?;
+    }
 
     // 入队合并流水线（开关 ON → 并行 premerge；OFF → legacy merge）。统一唯一键，杜绝撞
     // 历史 completed 行被去重不派发（CR 卡死 pending_merge 的根因）。
@@ -1138,8 +1200,45 @@ pub async fn review_2(
             decision.suggestions.as_deref(),
             decision.commit_message.as_deref(),
             &admin_id,
+            decision.incubation_stamp.as_deref(),
         )
         .await
+    } else if pipeline::project_cr(&cr_id) {
+        if !matches!(decision.decision.as_str(), "rejected" | "revision") {
+            return Err("未知审核决定".into());
+        }
+        let revision = decision.decision == "revision";
+        pipeline::decline(
+            &state.db,
+            &cr.issue_id,
+            Some(&cr_id),
+            &admin_id,
+            decision.suggestions.as_deref(),
+            revision,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+        state.concurrency.release_pending_review();
+        record_review_2_outcome(&state.db, &cr_id, false).await;
+        if revision {
+            enqueue(
+                &state.db,
+                &state.job_tx,
+                "execution",
+                &format!("execution:{cr_id}:retry:{}", Uuid::new_v4()),
+                JobPayload::Execution {
+                    change_request_id: cr_id.clone(),
+                    project_id: cr.project_id,
+                },
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+        }
+        sqlx::query_as("SELECT * FROM change_requests WHERE id=?")
+            .bind(cr_id)
+            .fetch_one(&state.db)
+            .await
+            .map_err(|e| e.to_string())
     } else if decision.decision == "rejected" {
         // §7: reject resets the change-class trust streak.
         record_review_2_outcome(&state.db, &cr_id, false).await;
@@ -1284,6 +1383,7 @@ pub async fn review_2_batch(
     cr_ids: Vec<String>,
     suggestions: Option<String>,
     admin_id: Option<String>,
+    incubation_stamps: Option<std::collections::HashMap<String, String>>,
     state: &AppState,
 ) -> Result<Review2BatchResult, String> {
     let admin_id = admin_id.unwrap_or_else(|| "admin".to_string());
@@ -1298,6 +1398,10 @@ pub async fn review_2_batch(
             suggestions.as_deref(),
             None, // 批量审核不逐条填提交信息，合并任务回退默认模板
             &admin_id,
+            incubation_stamps
+                .as_ref()
+                .and_then(|m| m.get(&cr_id))
+                .map(String::as_str),
         )
         .await
         {
@@ -1377,6 +1481,9 @@ pub async fn retry_change_request(
     app: SharedSink,
     state: &AppState,
 ) -> Result<ChangeRequest, String> {
+    pipeline::check_cr(&state.db, &cr_id, false)
+        .await
+        .map_err(|e| e.to_string())?;
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
         .fetch_one(&state.db)
@@ -1450,6 +1557,9 @@ pub async fn restore_change_request(
     app: SharedSink,
     state: &AppState,
 ) -> Result<ChangeRequest, String> {
+    pipeline::check_cr(&state.db, &cr_id, false)
+        .await
+        .map_err(|e| e.to_string())?;
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
         .fetch_one(&state.db)
@@ -1528,6 +1638,9 @@ pub async fn delete_change_request(
     app: SharedSink,
     state: &AppState,
 ) -> Result<(), String> {
+    if pipeline::project_cr(&cr_id) {
+        return Err("项目包需保留原单、变更和工作树，请在项目孵化中暂停".into());
+    }
     let cr = sqlx::query_as::<_, ChangeRequest>("SELECT * FROM change_requests WHERE id=?")
         .bind(&cr_id)
         .fetch_optional(&state.db)

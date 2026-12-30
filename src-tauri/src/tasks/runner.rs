@@ -1,3 +1,4 @@
+use crate::commands::incubation::pipeline;
 use crate::core::event::SharedSink;
 use crate::core::concurrency::ConcurrencyManager;
 use crate::db::Db;
@@ -127,7 +128,7 @@ pub fn start(db: Db, sink: SharedSink, concurrency: Arc<ConcurrencyManager>) -> 
 async fn dispatch_job(db: &Db, tx: &JobSender, sink: &SharedSink, msg: &JobMsg) -> Result<()> {
     match &msg.payload {
         JobPayload::Analysis { issue_id } => {
-            crate::tasks::analysis::run(db, sink, issue_id).await
+            crate::tasks::analysis::run(db, sink, issue_id, &msg.job_id).await
         }
         JobPayload::Execution {
             change_request_id,
@@ -209,6 +210,7 @@ async fn wait_for_execution_slot(
                 .fetch_one(db)
                 .await?;
 
+        pipeline::check_cr(db, cr_id, false).await?;
         // Atomic admission: claim the slot only if, at the moment of the write,
         // capacity is still available. Re-checking the counts inside the same
         // UPDATE (executed under SQLite's write lock) closes the check-then-act
@@ -239,7 +241,7 @@ async fn wait_for_execution_slot(
                 .bind(cr_id)
                 .fetch_one(db)
                 .await?;
-        if current_status == "executing" {
+        if current_status == "executing" && !pipeline::project_cr(cr_id) {
             return Ok(());
         }
         if current_status != "pending_execution" {
@@ -304,12 +306,56 @@ pub async fn enqueue(
             .execute(db)
             .await;
         }
-        let _ = tx
-            .send(JobMsg {
-                job_id: actual_id.clone(),
-                payload,
-            })
-            .await;
+        // Keep the existing best-effort send semantics for non-incubation jobs.
+        let tracked = match &payload {
+            JobPayload::Analysis { issue_id } => pipeline::project_issue(issue_id),
+            JobPayload::Execution {
+                change_request_id, ..
+            }
+            | JobPayload::Premerge { change_request_id }
+            | JobPayload::Merge { change_request_id } => pipeline::project_cr(change_request_id),
+            _ => false,
+        };
+        if !tracked {
+            let _ = tx
+                .send(JobMsg {
+                    job_id: actual_id.clone(),
+                    payload,
+                })
+                .await;
+            return Ok(actual_id);
+        }
+        let admission = match &payload {
+            JobPayload::Analysis { issue_id } if pipeline::project_issue(issue_id) => {
+                pipeline::claim_analysis(db, issue_id, &actual_id).await
+            }
+            JobPayload::Execution {
+                change_request_id, ..
+            } => pipeline::check_cr(db, change_request_id, false).await,
+            JobPayload::Premerge { change_request_id }
+            | JobPayload::Merge { change_request_id } => {
+                pipeline::check_cr(db, change_request_id, true).await
+            }
+            _ => Ok(()),
+        };
+        let delivered = match admission {
+            Ok(()) => tx
+                .send(JobMsg {
+                    job_id: actual_id.clone(),
+                    payload,
+                })
+                .await
+                .map_err(|_| anyhow::anyhow!("任务队列已关闭")),
+            Err(e) => Err(e),
+        };
+        if let Err(e) = delivered {
+            sqlx::query("UPDATE job_executions SET status='failed',last_error=? WHERE id=?")
+                .bind(e.to_string())
+                .bind(&actual_id)
+                .execute(db)
+                .await?;
+            return Err(e);
+        }
     }
 
     Ok(actual_id)
@@ -418,6 +464,13 @@ pub async fn requeue_orphaned_executions(db: &Db, tx: &JobSender) -> usize {
 ///
 /// Returns how many analyses were re-enqueued.
 pub async fn requeue_orphaned_analyses(db: &Db, tx: &JobSender) -> usize {
+    // Called only after acquiring the exclusive Core runtime lock.
+    let _ = sqlx::query("UPDATE job_executions SET status='failed', last_error='superseded by restart recovery' WHERE id IN (SELECT analysis_job FROM incubation_releases) AND status IN ('pending','running','waiting')").execute(db).await;
+    let _ = sqlx::query(
+        "UPDATE incubation_releases SET analysis_job=NULL WHERE analysis_job IS NOT NULL",
+    )
+    .execute(db)
+    .await;
     let pending: Vec<(String,)> =
         sqlx::query_as("SELECT id FROM issues WHERE status='pending_analysis'")
             .fetch_all(db)

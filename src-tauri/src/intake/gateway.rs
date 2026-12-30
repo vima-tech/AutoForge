@@ -30,6 +30,9 @@ pub async fn receive_with_status(
     payload: IntakePayload,
     mode: IntakeMode,
 ) -> Result<(Issue, bool), String> {
+    if payload.source_type == "incubation" {
+        return Err("项目包请从项目孵化确认发布".into());
+    }
     if security::has_obvious_injection(&payload.title) {
         return Err("标题包含可疑内容，提交被拒绝".to_string());
     }
@@ -54,7 +57,7 @@ pub async fn receive_with_status(
     // 此时再次提交是用户明确想重新提出该需求，必须「复活」而非静默返回那条隐藏的死记录，
     // 否则用户会看到「提交成功」却在总账里找不到任何新需求（沉淀为需求看似无效）。
     let existing: Option<(String, String)> =
-        sqlx::query_as("SELECT id, status FROM issues WHERE fingerprint=? AND project_id=?")
+        sqlx::query_as("SELECT id, status FROM issues WHERE fingerprint=? AND project_id=? AND COALESCE(source_type,'') <> 'incubation'")
             .bind(&fp)
             .bind(&payload.project_id)
             .fetch_optional(db)
@@ -142,7 +145,7 @@ pub async fn receive_with_status(
             let candidates: Vec<(String, String)> = sqlx::query_as(
                 "SELECT id, title FROM issues
                  WHERE project_id=?
-                   AND status NOT IN ('merged','rejected','reverted','deferred','no_change_needed')",
+                   AND COALESCE(source_type,'') <> 'incubation' AND status NOT IN ('merged','rejected','reverted','deferred','no_change_needed')",
             )
             .bind(&payload.project_id)
             .fetch_all(db)

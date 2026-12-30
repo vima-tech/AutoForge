@@ -387,3 +387,7 @@ AutoForge 是一个「Human-Lite-in-the-Loop」自主软件工厂的 Tauri 桌�
 - ❌ 用纯灰/纯黑中性色（本系统中性色一律带暖橙倾向）。
 - ❌ 滥用阴影与动效；深度优先用层级，动效保持微妙且可关闭。
 - ❌ 在页面组件里写死与 `src/index.css` 平行的新样式体系。
+
+### 项目孵化
+
+项目孵化复用 `.seg` 步骤、`.data-table` 清单、`.panel` 详情和 Modal。使用 `.inc-split` 随容器宽度切换双栏与单栏，`.inc-metrics` 分列显示需求、场景、存量与发布数据。选中行使用 ember 浅底，待核原因用琥珀语义色。间距由现有 row、card 和 btn 密度变量控制。

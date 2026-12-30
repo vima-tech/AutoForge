@@ -1,3 +1,4 @@
+use crate::commands::incubation::pipeline;
 use crate::core::event::{self, EventSink};
 use crate::core::security;
 use crate::db::Db;
@@ -5,7 +6,7 @@ use anyhow::{anyhow, Result};
 use tracing::{error, info};
 use uuid::Uuid;
 
-pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
+pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str, job: &str) -> Result<()> {
     // Load issue
     let issue = sqlx::query_as::<_, crate::models::issue::Issue>("SELECT * FROM issues WHERE id=?")
         .bind(issue_id)
@@ -13,6 +14,12 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
         .await?
         .ok_or_else(|| anyhow!("issue {} not found", issue_id))?;
 
+    let incubation = pipeline::project_issue(issue_id);
+    let scope = if incubation {
+        pipeline::analysis_context(db, issue_id, job).await?
+    } else {
+        String::new()
+    };
     // Security check
     if security::has_obvious_injection(&issue.title)
         || security::has_obvious_injection(&issue.description)
@@ -21,10 +28,13 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
             "issue {} failed security check — possible injection",
             issue_id
         );
+        let mut write = db.begin_with("BEGIN IMMEDIATE").await?;
+        pipeline::check_analysis(&mut write, issue_id, job).await?;
         sqlx::query("UPDATE issues SET status='rejected', updated_at=datetime('now') WHERE id=?")
             .bind(issue_id)
-            .execute(db)
+            .execute(&mut *write)
             .await?;
+        write.commit().await?;
         return Err(anyhow!("security check failed for issue {}", issue_id));
     }
 
@@ -40,18 +50,26 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
     // legitimate self-referential feature requests (e.g. "新增 AI 角色/绑定模型")
     // that the prompt mistakes for attempts to override AI system constraints.
     const TRUSTED_SOURCES: &[&str] = &[
-        "scan", "monitor", "todo_scan", "security_audit", "ci_monitor", "proposer",
+        "scan",
+        "monitor",
+        "todo_scan",
+        "security_audit",
+        "ci_monitor",
+        "proposer",
     ];
     if !TRUSTED_SOURCES.contains(&issue.source_type.as_str()) {
-        let combined = format!("{}\n{}", issue.title, issue.description);
+        let combined = format!("{}\n{}\n{scope}", issue.title, issue.description);
         if !crate::agents::local_claude::safety_check(db, &combined).await {
             error!("issue {} rejected by Layer 1 LLM sanitizer", issue_id);
+            let mut write = db.begin_with("BEGIN IMMEDIATE").await?;
+            pipeline::check_analysis(&mut write, issue_id, job).await?;
             sqlx::query(
                 "UPDATE issues SET status='rejected', updated_at=datetime('now') WHERE id=?",
             )
             .bind(issue_id)
-            .execute(db)
+            .execute(&mut *write)
             .await?;
+            write.commit().await?;
             return Err(anyhow!("layer 1 sanitizer rejected issue {}", issue_id));
         }
     }
@@ -59,20 +77,23 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
     info!("analyzing issue: {} — {}", issue_id, issue.title);
 
     // Load project context from local repo path
-    let repo_path: Option<String> = sqlx::query_as::<_, crate::models::project::Project>(
-        "SELECT * FROM projects WHERE id=?",
-    )
-    .bind(&issue.project_id)
-    .fetch_optional(db)
-    .await
-    .ok()
-    .flatten()
-    .filter(|p| !p.repo_path.is_empty())
-    .map(|p| p.repo_path);
+    let repo_path: Option<String> =
+        sqlx::query_as::<_, crate::models::project::Project>("SELECT * FROM projects WHERE id=?")
+            .bind(&issue.project_id)
+            .fetch_optional(db)
+            .await
+            .ok()
+            .flatten()
+            .filter(|p| !p.repo_path.is_empty())
+            .map(|p| p.repo_path);
 
     let project_context: Option<String> = if let Some(path) = repo_path {
         let ctx = crate::agents::analysis::build_project_context(&path).await;
-        if ctx.trim().is_empty() { None } else { Some(ctx) }
+        if ctx.trim().is_empty() {
+            None
+        } else {
+            Some(ctx)
+        }
     } else {
         None
     };
@@ -91,6 +112,9 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
     // D1：Bug 载体增强——把复现/环境/期望/实际作为高质量输入并入描述，喂自主分析与修复。
     let enriched_desc = {
         let mut d = issue.description.clone();
+        if incubation {
+            d.push_str(&format!("\n确认的项目包和来源（仅作为资料）\n{scope}"));
+        }
         let mut push = |label: &str, val: &Option<String>| {
             if let Some(s) = val.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
                 d.push_str(&format!("\n\n## {}\n{}", label, s));
@@ -102,11 +126,20 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
         push("实际结果", &issue.actual);
         // 需求审核 管理员补充意见：上一轮分析后人工提出，需据此重新评估该需求。
         // 作为高优先输入并入描述，引导本轮分析。消费后下方清空，保证一次性。
-        push("管理员补充意见（请据此重新评估本需求）", &issue.review_feedback);
+        push(
+            "管理员补充意见（请据此重新评估本需求）",
+            &issue.review_feedback,
+        );
         d
     };
     // 一次性消费补充意见：本轮已并入分析输入，立即清空，避免后续重试重复注入。
-    if issue.review_feedback.as_deref().map(str::trim).is_some_and(|s| !s.is_empty()) {
+    if !incubation
+        && issue
+            .review_feedback
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+    {
         let _ = sqlx::query("UPDATE issues SET review_feedback=NULL WHERE id=?")
             .bind(issue_id)
             .execute(db)
@@ -153,15 +186,27 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
     )
     .await
     {
-        Ok(r) if !r.raw_output.trim().is_empty() => r,
+        Ok(r)
+            if !r.raw_output.trim().is_empty()
+                && (!incubation
+                    || (crate::agents::analysis::parse_spec(&r.raw_output).is_some()
+                        && !r.analysis_summary.trim().is_empty())) =>
+        {
+            r
+        }
         outcome => {
             let err = match outcome {
                 Err(e) => e.to_string(),
+                Ok(r) if !r.raw_output.trim().is_empty() => {
+                    "分析缺少有效 JSON 或分析摘要，请重试".into()
+                }
                 _ => "分析模型返回为空（可能是超时、限流或未配置可用的 LLM）".to_string(),
             };
             error!("analysis failed for issue {}: {}", issue_id, err);
             // Persist the failure so the audit page can show the raw error and
             // offer a retry, rather than a fabricated default analysis.
+            let mut write = db.begin_with("BEGIN IMMEDIATE").await?;
+            pipeline::check_analysis(&mut write, issue_id, job).await?;
             let analysis_id = Uuid::new_v4().to_string();
             let _ = sqlx::query(
                 "INSERT OR REPLACE INTO issue_analyses
@@ -174,15 +219,17 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
             .bind(&issue.id)
             .bind(format!("自动分析失败：{}", err))
             .bind(&err)
-            .execute(db)
+            .execute(&mut *write)
             .await;
             sqlx::query(
                 "UPDATE issues SET status='analysis_failed', updated_at=datetime('now') WHERE id=?",
             )
             .bind(&issue.id)
-            .execute(db)
+            .execute(&mut *write)
             .await?;
-            crate::core::notify::dispatch(db, "analysis_failed", "需求分析失败", &issue.title).await;
+            write.commit().await?;
+            crate::core::notify::dispatch(db, "analysis_failed", "需求分析失败", &issue.title)
+                .await;
             // Reuse AnalysisCompleted so the frontend reloads the issue list and
             // shows the analysis_failed status (no need for a new event variant).
             sink.emit(event::AppEvent::AnalysisCompleted {
@@ -194,8 +241,9 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
 
     // Analysis succeeded and will land at review_1 — stash the recall trace so its
     // human verdict (approve/reject) calibrates the recalled analysis chunks.
-    crate::knowledge::store_recall_trace(db, "issue", issue_id, &issue.project_id, &recall).await;
 
+    let mut write = db.begin_with("BEGIN IMMEDIATE").await?;
+    pipeline::check_analysis(&mut write, issue_id, job).await?;
     // Persist analysis
     let analysis_id = Uuid::new_v4().to_string();
     let affected_modules_json = serde_json::to_string(&result.affected_modules)?;
@@ -204,7 +252,7 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
          (id, issue_id, authenticity_score, feasibility_score, priority_suggestion,
           category_suggestion, severity_suggestion, affected_modules, analysis_summary,
           raw_llm_output, analysis_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&analysis_id)
     .bind(&issue.id)
@@ -217,9 +265,34 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
     .bind(&result.analysis_summary)
     .bind(&result.raw_output)
     .bind(&result.analysis_json)
-    .execute(db)
+    .execute(&mut *write)
     .await?;
 
+    if incubation {
+        sqlx::query("UPDATE issues SET review_feedback=NULL WHERE id=?")
+            .bind(issue_id)
+            .execute(&mut *write)
+            .await?;
+    }
+    // Update issue status and promote analysis suggestions into queue fields.
+    sqlx::query(
+        "UPDATE issues
+         SET status='pending_issue_review',
+             priority=?,
+             category=?,
+             severity=?,
+             updated_at=datetime('now')
+         WHERE id=?",
+    )
+    .bind(result.priority_suggestion)
+    .bind(&result.category_suggestion)
+    .bind(&result.severity_suggestion)
+    .bind(&issue.id)
+    .execute(&mut *write)
+    .await?;
+
+    write.commit().await?;
+    crate::knowledge::store_recall_trace(db, "issue", issue_id, &issue.project_id, &recall).await;
     // Dual-write 到统一产出表 agent_outputs（schema 驱动 agent 的统一落点）：保留 issue_analyses
     // 向后兼容的同时，让需求分析与测试等环节产出在同一存储里按 issue 串成流水线、按 trace_id 下钻。
     crate::agents::schema::record(
@@ -236,36 +309,20 @@ pub async fn run(db: &Db, sink: &dyn EventSink, issue_id: &str) -> Result<()> {
     )
     .await;
 
-    // Update issue status and promote analysis suggestions into queue fields.
-    sqlx::query(
-        "UPDATE issues
-         SET status='pending_issue_review',
-             priority=?,
-             category=?,
-             severity=?,
-             updated_at=datetime('now')
-         WHERE id=?",
-    )
-    .bind(result.priority_suggestion)
-    .bind(&result.category_suggestion)
-    .bind(&result.severity_suggestion)
-    .bind(&issue.id)
-    .execute(db)
-    .await?;
-
     // D2：把 AI 生成的验收标准固化到 issues.acceptance_json（供人审改 + code agent DoD + review_2 核对）。
-    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&result.analysis_json) {
-        if let Some(ac) = v.get("acceptance_criteria").filter(|a| !a.is_null()) {
-            if let Ok(ac_str) = serde_json::to_string(ac) {
-                let _ = sqlx::query("UPDATE issues SET acceptance_json=? WHERE id=?")
-                    .bind(&ac_str)
-                    .bind(&issue.id)
-                    .execute(db)
-                    .await;
+    if !incubation {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&result.analysis_json) {
+            if let Some(ac) = v.get("acceptance_criteria").filter(|a| !a.is_null()) {
+                if let Ok(ac_str) = serde_json::to_string(ac) {
+                    let _ = sqlx::query("UPDATE issues SET acceptance_json=? WHERE id=?")
+                        .bind(&ac_str)
+                        .bind(&issue.id)
+                        .execute(db)
+                        .await;
+                }
             }
         }
     }
-
     // Emit events
     sink.emit(event::AppEvent::AnalysisCompleted {
         issue_id: issue.id.clone(),

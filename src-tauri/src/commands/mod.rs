@@ -4,6 +4,7 @@ pub mod asr;
 pub mod attachments_common;
 pub mod backup;
 pub mod blueprint;
+pub mod incubation;
 pub mod change_requests;
 pub mod change_summary;
 pub mod review_assist;

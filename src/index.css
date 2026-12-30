@@ -2625,3 +2625,40 @@ html[data-theme="light"][data-palette] { --bubble-me-text: #fff6ee; }
   .audit-top { padding: 0 14px; gap: 10px; }
   .blueprint-split-left { width: 300px; flex-basis: 300px; }
 }
+
+/* 项目孵化沿用表格、面板及密度变量 */
+.inc-board, .inc-stack, .inc-bar, .inc-line, .inc-split, .inc-grid, .inc-metrics {
+  min-width: 0; gap: var(--row-py); color: var(--text-2); font-size: var(--text-body);
+}
+.inc-stack, .inc-bar, .inc-line { display: flex; }
+.inc-stack { flex-direction: column; }
+.inc-stack strong, .inc-bar strong { color: var(--text); }
+.inc-bar { align-items: center; flex-wrap: wrap; }
+.inc-end { margin-left: auto; }
+.inc-pad, .inc-metrics > div { padding: var(--card-py) var(--card-px); }
+.inc-metrics, .inc-grid, .inc-split { display: grid; }
+.inc-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.inc-metrics > div { display: grid; gap: var(--btn-sm-py); font-size: var(--text-control); }
+.inc-metrics strong { font: 600 var(--text-metric) var(--font-display); }
+.inc-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.inc-split { align-items: start; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+.inc-board { container-type: inline-size; }
+@container (max-width: 48rem) { .inc-split { grid-template-columns: minmax(0,1fr); } }
+.inc-scroll, .inc-list, .inc-detail { overflow: auto; max-height: 56vh; }
+.inc-list .data-table { table-layout: fixed; }
+.inc-list .data-table th:first-child { width: 30%; }
+.inc-list .data-table th:last-child { width: 24%; }
+.inc-list td, .inc-stack, .inc-warn { overflow-wrap: anywhere; }
+.inc-list td, .inc-stack summary, .inc-id, .inc-line button { cursor: pointer; }
+.inc-stack input[type="checkbox"] { accent-color: var(--ember); margin-right: var(--btn-py); }
+.inc-stack pre, .inc-text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.inc-stack pre { font: var(--text-control) var(--font-mono); }
+.inc-clip { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+span.inc-clip { font-size: var(--text-label); color: var(--text-3); }
+.inc-id, .inc-line button { padding: 0; background: none; border: 0; text-align: left; color: inherit; font: inherit; min-width: 0; }
+.inc-id { color: var(--ember-text); font-family: var(--font-mono); }
+.inc-line, .inc-record { padding: var(--row-py) var(--row-px); border-top: 1px solid var(--border); }
+.inc-line.on, .inc-list tr.on { background: var(--ember-tint); }
+.inc-warn { color: var(--amber-text); }
+
+.seg.inc-wrap { flex-wrap: wrap; }

@@ -66,6 +66,7 @@ pub struct BatchBindPreview {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Review1Decision {
+    pub incubation_stamp: Option<String>,
     pub decision: String,
     pub suggestions: Option<String>,
     pub admin_id: Option<String>,
@@ -73,6 +74,7 @@ pub struct Review1Decision {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Review2Decision {
+    pub incubation_stamp: Option<String>,
     pub decision: String,
     pub suggestions: Option<String>,
     pub admin_id: Option<String>,

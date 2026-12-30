@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useMemo, useSyncExtern
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
 import Toast, { type ToastData } from '../components/Toast';
+import { incubation, type ReviewBasis } from '../services';
 import Modal from '../components/Modal';
 import Callout from '../components/Callout';
 import IntakePanel from '../components/IntakePanel';
@@ -2180,7 +2181,7 @@ function AcceptancePanel({ issue }: { issue: Issue }) {
       if (!Array.isArray(parsed)) throw new Error('需为 JSON 数组');
       await updateIssueAcceptance(issue.id, JSON.stringify(parsed));
       setCriteria(parsed); setEditing(false);
-    } catch (e) { setErr('JSON 非法：' + String(e)); }
+    } catch (e) { setErr(String(e)); }
     finally { setSaving(false); }
   };
 
@@ -2189,8 +2190,8 @@ function AcceptancePanel({ issue }: { issue: Issue }) {
     <>
       <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Icon name="check" size={18} style={{ color: 'var(--green)' }} />验收标准
-        <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', fontWeight: 400 }}>AI 生成 · 可审改</span>
-        {!editing && (
+        <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', fontWeight: 400 }}>{issue.source_type === 'incubation' ? '项目包 · 一审可追加验收' : 'AI 生成 · 可审改'}</span>
+        {!editing && (issue.source_type !== 'incubation' || issue.status === 'pending_issue_review') && (
           <button className="btn btn-sm btn-accent" style={{ marginLeft: 'auto' }} onClick={() => { setText(JSON.stringify(criteria, null, 2)); setEditing(true); }}>
             <Icon name="edit" size={13} />编辑
           </button>
@@ -3298,12 +3299,23 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
     if (enteredExec) setTab('logs');
   }, [activeCr, selCrStatus]);
 
+  const [basis, setBasis] = useState<{ rows: ReviewBasis[]; resolve: (ok:boolean)=>void }>();
+  const confirmBasis = async (ids:string[]) => {
+    const targets = ids.filter(id => id.startsWith('inc-') || id.startsWith('icr-'));
+    if (!targets.length) return {};
+    const rows = await incubation.basis(targets);
+    const confirmed = await new Promise<boolean>(resolve => setBasis({rows, resolve}));
+    return confirmed ? Object.fromEntries(rows.map(r => [r.id, r.stamp])) : null;
+  };
+  const finishBasis = (ok:boolean) => { basis?.resolve(ok); setBasis(undefined); };
   const doReview = async (decision: 'approved' | 'revision' | 'rejected') => {
     if (!activeCr || submitting) return;
     setSubmitting(true);
     try {
+      const stamps = decision === 'approved' ? await confirmBasis([activeCr]) : {};
+      if (!stamps) return;
       await review2(activeCr, {
-        decision,
+        decision, incubation_stamp: stamps[activeCr],
         suggestions: advice || undefined,
         // 仅在功能开启且批准合并时带上人审填写的提交信息；修改/拒绝不涉及合并
         commit_message: customMsgOn && decision === 'approved' ? (commitMsg.trim() || undefined) : undefined,
@@ -3312,7 +3324,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
       if (activeProject) await loadList(activeProject.id);
       await loadProjectReviewCounts();
       window.dispatchEvent(new Event('AutoForge:badges-refresh'));
-    } finally { setSubmitting(false); }
+    } catch (e) { showError(String(e)); } finally { setSubmitting(false); }
   };
 
   // 失败需求闭环：重新执行（回到编码队列）。
@@ -3455,10 +3467,14 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
     setSubmitting(true);
     let newCr: ChangeRequest | null = null;
     try {
-      newCr = await review1(activeIssueId, { decision, suggestions: advice || undefined });
-    } catch { /* reject 按设计返回 Err，状态已更新 */ }
-    finally {
+      const stamps = decision === 'approved' ? await confirmBasis([activeIssueId]) : {};
+      if (!stamps) return;
+      newCr = await review1(activeIssueId, { decision, suggestions: advice || undefined, incubation_stamp: stamps[activeIssueId] });
       setDecided(decision);
+    } catch (e) {
+      if (decision === 'rejected' && String(e).includes('Issue rejected')) setDecided(decision);
+      else showError(String(e));
+    } finally {
       if (activeProject) await loadList(activeProject.id);
       await loadProjectReviewCounts();
       window.dispatchEvent(new Event('AutoForge:badges-refresh'));
@@ -3472,7 +3488,9 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   const doBatchReview1 = async (ids: string[]) => {
     if (!ids.length) return;
     try {
-      const r = await review1Batch(ids);
+      const stamps = await confirmBasis(ids);
+      if (!stamps) return;
+      const r = await review1Batch(ids, undefined, stamps);
       showOk(`批量通过：进入编码 ${r.approved}`
         + (r.skipped ? ` · 跳过 ${r.skipped}` : '')
         + (r.errors ? ` · 失败 ${r.errors}` : ''));
@@ -3538,7 +3556,9 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   const doBatchReview2 = async (ids: string[]) => {
     if (!ids.length) return;
     try {
-      const r = await review2Batch(ids);
+      const stamps = await confirmBasis(ids);
+      if (!stamps) return;
+      const r = await review2Batch(ids, undefined, stamps);
       showOk(`批量通过：进入合并 ${r.approved}`
         + (r.skipped ? ` · 跳过 ${r.skipped}` : '')
         + (r.errors ? ` · 失败 ${r.errors}` : ''));
@@ -4640,6 +4660,18 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
         />
       )}
 
+      {basis && <Modal title="核对项目包审批依据" onClose={() => finishBasis(false)} width="var(--measure)"
+        footer={<><button className="btn" onClick={() => finishBasis(false)}>取消</button>
+          <button className="btn btn-primary" onClick={() => finishBasis(true)}>按所示版本通过</button></>}>
+        <div className="inc-stack">
+          <span>本次审核中有 {basis.rows.length} 个项目包，确认后仅在以下版本仍有效时推进。</span>
+          {basis.rows.map(r => <div className="inc-record" key={r.id}>
+            <strong>{r.title}</strong><div>{r.analysis}</div>
+            {r.commit && <div>代码版本 {r.commit}</div>}
+            <pre>{JSON.stringify(JSON.parse(r.acceptance), null, 2)}</pre>
+          </div>)}
+        </div>
+      </Modal>}
       <Toast data={toast} onClose={() => setToast(null)} />
     </div>
   );

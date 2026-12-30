@@ -10,7 +10,7 @@ const _inFlight: Record<string, number> = {};
 
 // 高频/流式命令：每帧音频都会触发，逐条打日志会刷爆控制台且 args 含大体积 base64。
 // 这类命令跳过 debug 日志（错误仍会上报）。
-const _quietCmds = new Set<string>(['asr_realtime_feed']);
+const _quietCmds = new Set<string>(['asr_realtime_feed', 'preview_incubation_import', 'save_incubation', 'propose_incubation']);
 
 function ipc<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   const t0 = performance.now();
@@ -88,6 +88,7 @@ export interface Issue {
 // 需求来源（issues.source_type）→ 人类可读标签 + 语义 chip 色。
 // 来源真源是后端落库的 source_type 字面量；新增来源时在此登记即可全局生效。
 export const ISSUE_SOURCE_META: Record<string, { label: string; chip: string }> = {
+  incubation:     { label: '项目孵化',      chip: '' },
   manual:         { label: '手动提交',      chip: '' },
   bulk:           { label: '批量导入',      chip: '' },
   github:         { label: 'GitHub 接入',   chip: 'blue' },
@@ -746,13 +747,14 @@ export const resolveConflictManually = (crId: string, files: Record<string, stri
 export const openConflictWorkspace = (crId: string) =>
   ipc<string>('open_conflict_workspace', { crId });
 export const review1 = (issueId: string, decision: {
+  incubation_stamp?: string;
   decision: string; suggestions?: string; admin_id?: string;
 }) => ipc<ChangeRequest>('review_1', { issueId, decision });
 // 批量需求审核：一次性通过多条待需求审核的需求，快速清空需求审核 队列。
 // 非 pending_issue_review 的 id 会被跳过（skipped）而非报错，避免选区过期导致整批失败。
 export interface Review1BatchResult { approved: number; skipped: number; errors: number; }
-export const review1Batch = (issueIds: string[], suggestions?: string) =>
-  ipc<Review1BatchResult>('review_1_batch', { issueIds, suggestions: suggestions || undefined });
+export const review1Batch = (issueIds: string[], suggestions?: string, incubationStamps?: Record<string,string>) =>
+  ipc<Review1BatchResult>('review_1_batch', { incubationStamps, issueIds, suggestions: suggestions || undefined });
 
 // ── 同文件多需求合并 ───────────────────────────────────────────────────────────
 // 合并候选组：命中同一实质文件、可合并成一次变更的待需求审核需求。
@@ -816,13 +818,14 @@ export const getChangeRequestIssues = (crId: string) =>
   ipc<CrIssueRef[]>('get_change_request_issues', { crId });
 
 export const review2 = (crId: string, decision: {
+  incubation_stamp?: string;
   decision: string; suggestions?: string; admin_id?: string; commit_message?: string;
 }) => ipc<ChangeRequest>('review_2', { crId, decision });
 // 批量代码审核：一次性通过多条待代码审核 的变更请求，各自排队合并，快速清空代码审核 队列。
 // 非 pending_code_review 的 id 会被跳过（skipped）而非报错，避免选区过期导致整批失败。
 export interface Review2BatchResult { approved: number; skipped: number; errors: number; }
-export const review2Batch = (crIds: string[], suggestions?: string) =>
-  ipc<Review2BatchResult>('review_2_batch', { crIds, suggestions: suggestions || undefined });
+export const review2Batch = (crIds: string[], suggestions?: string, incubationStamps?: Record<string,string>) =>
+  ipc<Review2BatchResult>('review_2_batch', { incubationStamps, crIds, suggestions: suggestions || undefined });
 export const retryChangeRequest = (crId: string) =>
   ipc<ChangeRequest>('retry_change_request', { crId });
 export const deleteChangeRequest = (crId: string) =>
@@ -1749,3 +1752,16 @@ export const citeContextToConversation = (conversationId: string, contextItemId:
 export function rpcDispatch<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   return ipc<T>('rpc_dispatch', { cmd, args: args ?? {} });
 }
+
+import type {Board, View, Input, Preview, Selection, Proposal, Receipt} from './incubation';
+export type ReviewBasis = {id:string;title:string;package:string;analysis:string;acceptance:string;commit:string|null;stamp:string};
+export const incubation = {
+  snapshot: (projectId:string, packageId:string) => ipc<unknown>('incubation_snapshot',{projectId,packageId}),
+  basis: (ids:string[]) => ipc<ReviewBasis[]>('incubation_review_basis', {ids}),
+  get: (projectId: string) => ipc<View>('get_incubation', {projectId}),
+  save: (projectId: string, revision: number, board: Board) => ipc<View>('save_incubation', {projectId, revision, board}),
+  preview: (projectId: string, files: Input[]) => ipc<Preview>('preview_incubation_import', {projectId, files}),
+  propose: (projectId: string, revision: number, ids: string[]) => ipc<Proposal>('propose_incubation', {projectId, revision, ids}),
+  publish: (projectId: string, selected: Selection[]) => ipc<Receipt[]>('publish_incubation', {projectId, selected}),
+  resume: (projectId: string, packageId: string) => ipc<string>('resume_incubation', {projectId, packageId}),
+};

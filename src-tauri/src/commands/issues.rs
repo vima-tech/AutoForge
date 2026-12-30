@@ -546,6 +546,9 @@ pub async fn retry_analysis(
     _app: SharedSink,
     state: &AppState,
 ) -> Result<(), String> {
+    crate::commands::incubation::pipeline::admit(&state.db, &issue_id)
+        .await
+        .map_err(|e| e.to_string())?;
     let updated = sqlx::query(
         "UPDATE issues SET status='pending_analysis', updated_at=datetime('now')
          WHERE id=? AND status IN ('analysis_failed', 'pending_issue_review')",
@@ -580,6 +583,9 @@ pub async fn reanalyze_with_feedback(
     feedback: String,
     state: &AppState,
 ) -> Result<(), String> {
+    crate::commands::incubation::pipeline::admit(&state.db, &issue_id)
+        .await
+        .map_err(|e| e.to_string())?;
     let feedback = feedback.trim().to_string();
     if feedback.is_empty() {
         return Err("补充意见不能为空".to_string());
@@ -654,6 +660,24 @@ pub async fn reactivate_issue(
     mode: String,
     state: &AppState,
 ) -> Result<(), String> {
+    if crate::commands::incubation::pipeline::project_issue(&issue_id) {
+        if mode != "reanalyze" {
+            return Err("项目包只能重新分析".into());
+        }
+        let has_cr: bool = sqlx::query_scalar(
+            "SELECT review_cr IS NOT NULL FROM incubation_releases WHERE issue_id=?",
+        )
+        .bind(&issue_id)
+        .fetch_one(&state.db)
+        .await
+        .map_err(|e| e.to_string())?;
+        if has_cr {
+            return Err("已存在变更记录，请核对原变更或从孵化台新增增量".into());
+        }
+        crate::commands::incubation::pipeline::admit(&state.db, &issue_id)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
     let status: Option<String> = sqlx::query_scalar("SELECT status FROM issues WHERE id=?")
         .bind(&issue_id)
         .fetch_optional(&state.db)
@@ -736,6 +760,15 @@ pub async fn update_issue_acceptance(
     acceptance_json: String,
     state: &AppState,
 ) -> Result<(), String> {
+    if crate::commands::incubation::pipeline::project_issue(&issue_id) {
+        return crate::commands::incubation::pipeline::edit_acceptance(
+            &state.db,
+            &issue_id,
+            &acceptance_json,
+        )
+        .await
+        .map_err(|e| e.to_string());
+    }
     // 校验是合法 JSON，避免写入脏数据破坏后续解析。
     serde_json::from_str::<serde_json::Value>(&acceptance_json)
         .map_err(|e| format!("验收标准 JSON 非法：{}", e))?;

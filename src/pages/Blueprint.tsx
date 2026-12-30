@@ -1,3 +1,4 @@
+import ProjectIncubator from '../components/incubation/ProjectIncubator';
 import React, { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icon';
 import { ConfirmDialog } from '../components/Modal';
@@ -16,6 +17,8 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
   onOpenAudit?: (projectId: string, issueId: string) => void;
   onOpenDelivery?: (projectId: string, opts?: { stage?: string; draftId?: string }) => void;
 }) {
+  const [projectMode, setProjectMode] = useState(() => sessionStorage.getItem('AutoForge:incubator') === 'project');
+  useEffect(() => { sessionStorage.setItem('AutoForge:incubator', projectMode ? 'project' : 'quick'); }, [projectMode]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -127,9 +130,13 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
             </div>
           )}
         </div>
-        <button className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} disabled={!active} onClick={() => { setIsNew(true); setSelectedDraftId(null); }}>
+        <div className="seg">
+          <button className={!projectMode ? 'on' : ''} onClick={() => setProjectMode(false)}>快速孵化</button>
+          <button className={projectMode ? 'on' : ''} onClick={() => setProjectMode(true)}>项目孵化</button>
+        </div>
+        {!projectMode && <button className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} disabled={!active} onClick={() => { setIsNew(true); setSelectedDraftId(null); }}>
           <Icon name="plus" size={14} />新建需求改动
-        </button>
+        </button>}
       </div>
 
       {/* 需求卡片列表 */}
@@ -137,6 +144,8 @@ export default function BlueprintPage({ target, onTargetConsumed, onOpenAudit, o
         <div className="blueprint-grid-wrap">
         {!active ? (
           <div className="empty" style={{ height: '60%' }}><Icon name="layers" size={40} style={{ opacity: .3 }} /><div>先在「项目管理」添加一个项目</div></div>
+        ) : projectMode ? (
+          <ProjectIncubator key={active.id} project={active} onOpenAudit={onOpenAudit} onOpenDelivery={onOpenDelivery} />
         ) : loadingDrafts ? (
           <div className="empty" style={{ height: '40%' }}><Icon name="refresh" size={26} style={{ opacity: .4 }} /><div>载入需求…</div></div>
         ) : drafts.length === 0 ? (

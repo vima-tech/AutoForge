@@ -71,6 +71,60 @@ async fn headless_rpc_and_events_share_one_owner_runtime() -> anyhow::Result<()>
         .json()
         .await?;
     assert_eq!(health["db_ok"], true);
+
+    // Exercise the very same project draft as the desktop through authenticated RPC.
+    let repo = temp.path().join("fixture");
+    std::fs::create_dir(&repo)?;
+    std::fs::write(
+        repo.join("input.csv"),
+        "id,requirement,acceptance\nR1,预约,只生成一条记录",
+    )?;
+    let project: Value = rpc("create_project")
+        .json(&json!({"payload":{"name":"fixture","slug":"fixture","repo_path":repo}}))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    let pid = &project["id"];
+    let preview: Value = rpc("preview_incubation_import")
+        .json(&json!({"projectId":pid,"files":[{"name":"input.csv"}]}))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    assert_eq!(preview["board"]["items"][0]["id"], "R1");
+    let args = json!({"projectId":pid,"revision":0,"board":preview["board"]});
+    let (a, b) = tokio::join!(
+        rpc("save_incubation").json(&args).send(),
+        rpc("save_incubation").json(&args).send()
+    );
+    assert_ne!(a?.status().is_success(), b?.status().is_success());
+    let draft: Value = rpc("get_incubation")
+        .json(&json!({"projectId":pid}))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    assert_eq!(draft["revision"], 1);
+    assert_eq!(draft["board"], preview["board"]);
+    assert!(draft["rows"].as_array().unwrap().is_empty());
+    assert!(!rpc("preview_incubation_import")
+        .json(&json!({"projectId":pid,"files":[{"name":"../token"}]}))
+        .send()
+        .await?
+        .status()
+        .is_success());
+    let basis: Value = rpc("incubation_review_basis")
+        .json(&json!({"ids":[]}))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    assert_eq!(basis, json!([]));
     let group: Value = rpc("create_group_conversation")
         .json(&json!({"name":"test", "memberIds":[]}))
         .send()

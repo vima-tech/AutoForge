@@ -59,6 +59,7 @@ trash = "5"
 # 批量导入读取电子表格（xlsx/xls/ods，纯 Rust，只读）；模板导出写 xlsx（rust_xlsxwriter，纯 Rust）。
 calamine = "0.36"
 rust_xlsxwriter = "0.79"
+csv = "1"
 
 # 进程组回收（core/reaper.rs）：对独立进程组的 code agent 整组发 SIGKILL，
 # 回收 claude + 其 ripgrep/构建子进程树。仅 unix 需要（windows 走 taskkill /T）。

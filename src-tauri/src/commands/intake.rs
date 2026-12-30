@@ -566,6 +566,19 @@ pub async fn reject_issues(
 ) -> Result<RejectResult, String> {
     let mut r = RejectResult { deleted: 0, rejected: 0, skipped: 0 };
     for id in issue_ids {
+        if crate::commands::incubation::pipeline::project_issue(&id) {
+            if crate::commands::incubation::pipeline::decline(
+                &state.db, &id, None, "admin", None, false,
+            )
+            .await
+            .is_ok()
+            {
+                r.rejected += 1;
+            } else {
+                r.skipped += 1;
+            }
+            continue;
+        }
         let status: Option<String> =
             sqlx::query_scalar("SELECT status FROM issues WHERE id=?")
                 .bind(&id)
