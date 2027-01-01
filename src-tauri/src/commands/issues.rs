@@ -60,6 +60,7 @@ pub struct IssuePage {
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ListIssuesQuery {
+    pub source_type: Option<String>,
     pub project_id: Option<String>,
     pub status: Option<String>,
     pub search: Option<String>,
@@ -79,7 +80,7 @@ pub async fn list_issues_page(
     state: &AppState,
 ) -> Result<IssuePage, String> {
     use sqlx::{QueryBuilder, Sqlite};
-    let ListIssuesQuery { project_id, status, search, exclude_merged, limit, offset, sort_asc } = query;
+    let ListIssuesQuery { project_id, source_type, status, search, exclude_merged, limit, offset, sort_asc } = query;
     let limit = limit.clamp(1, 200);
     let offset = offset.max(0);
     let status = status.filter(|s| !s.is_empty() && s != "all");
@@ -97,6 +98,9 @@ pub async fn list_issues_page(
             QueryBuilder::new("SELECT COUNT(*) FROM issues WHERE 1=1");
         if let Some(pid) = &project_id {
             qb.push(" AND project_id = ").push_bind(pid);
+        }
+        if let Some(source) = &source_type {
+            qb.push(" AND source_type = ").push_bind(source);
         }
         if let Some(st) = &status {
             qb.push(" AND status = ").push_bind(st);
@@ -121,6 +125,9 @@ pub async fn list_issues_page(
         let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("SELECT * FROM issues WHERE 1=1");
         if let Some(pid) = &project_id {
             qb.push(" AND project_id = ").push_bind(pid);
+        }
+        if let Some(source) = &source_type {
+            qb.push(" AND source_type = ").push_bind(source);
         }
         if let Some(st) = &status {
             qb.push(" AND status = ").push_bind(st);

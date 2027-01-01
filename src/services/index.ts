@@ -93,6 +93,8 @@ export const ISSUE_SOURCE_META: Record<string, { label: string; chip: string }> 
   bulk:           { label: '批量导入',      chip: '' },
   github:         { label: 'GitHub 接入',   chip: 'blue' },
   webhook:        { label: 'Webhook',       chip: 'blue' },
+  widget:         { label: '用户反馈', chip: '' },
+  workspace:      { label: '项目文档', chip: '' },
   conversation:   { label: '会议室',        chip: '' },
   quickcapture:   { label: '速录',          chip: '' },
   meeting:        { label: '会议录音',      chip: '' },
@@ -332,8 +334,8 @@ export const listPreviewEnvironments = (projectId?: string, status?: string) =>
   ipc<PreviewEnvironment[]>('list_preview_environments', {
     projectId: projectId ?? null, status: status ?? null,
   });
-export const listTestSessions = (projectId?: string) =>
-  ipc<TestSession[]>('list_test_sessions', { projectId: projectId ?? null });
+export const listTestSessions = (projectId?: string, crId?: string) =>
+  ipc<TestSession[]>('list_test_sessions', { projectId: projectId ?? null, crId: crId ?? null });
 export const listScanFindings = (testSessionId?: string) =>
   ipc<ScanFinding[]>('list_scan_findings', { testSessionId: testSessionId ?? null });
 export const listAdminDecisions = (projectId?: string) =>
@@ -496,8 +498,10 @@ export const listIssuesPage = (
   offset: number,
   excludeMerged?: boolean,   // 与功能审计页「显示已合并需求」开关共享：true 时隐藏已合并需求
   sortAsc?: boolean,         // 按创建时间排序方向：true=正序（最早在前，默认），false=倒序
+  sourceType?: string,
 ) => ipc<IssuePage>('list_issues_page', {
   query: {
+    sourceType,
     projectId: projectId || null,
     status: status && status !== 'all' ? status : null,
     search: search?.trim() || null,
@@ -535,7 +539,7 @@ export const getIssueAnalysis = (issueId: string) =>
 export const submitIssue = (payload: {
   project_id: string; title: string; description?: string;
   category?: string; severity?: string; source_type?: string;
-  mode?: 'flow' | 'triage';
+  mode?: 'flow' | 'triage'; source_ref?: string;
   repro_steps?: string; environment?: string; expected?: string; actual?: string;
 }) => ipc<Issue>('submit_issue', { payload });
 // 分析失败/卡住时重新触发需求分析（回到分析队列）。
@@ -1524,7 +1528,7 @@ export interface SecurityAudit {
 }
 export interface Deployment {
   id: string; project_id: string; change_request_id: string | null;
-  target_env: string; script: string; status: string; log: string;
+  target_env: string; version: string | null; script: string; status: string; log: string;
   created_at: string; confirmed_at: string | null; completed_at: string | null;
 }
 export interface CrGrade {
@@ -1563,10 +1567,10 @@ export const listSecurityAudits = (projectId?: string) =>
 // Node 08 — deployments
 export const listDeployments = (projectId?: string) =>
   ipc<Deployment[]>('list_deployments', { projectId: projectId ?? null });
-export const generateDeployScript = (projectId: string, targetEnv?: string) =>
-  ipc<Deployment>('generate_deploy_script', { projectId, targetEnv: targetEnv ?? null });
-export const confirmDeploy = (deploymentId: string) =>
-  ipc<Deployment>('confirm_deploy', { deploymentId });
+export const generateDeployScript = (projectId: string, targetEnv?: string, version?: string) =>
+  ipc<Deployment>('generate_deploy_script', { projectId, targetEnv: targetEnv ?? null, version: version || null });
+export const confirmDeploy = (deploymentId: string, expectedScript: string) =>
+  ipc<Deployment>('confirm_deploy', { deploymentId, expectedScript });
 export const updateDeployScript = (deploymentId: string, script: string) =>
   ipc<Deployment>('update_deploy_script', { deploymentId, script });
 export const deleteDeployment = (deploymentId: string) =>
@@ -1772,3 +1776,19 @@ export const incubation = {
   publish: (projectId: string, selected: Selection[]) => ipc<Receipt[]>('publish_incubation', {projectId, selected}),
   resume: (projectId: string, packageId: string) => ipc<string>('resume_incubation', {projectId, packageId}),
 };
+
+export interface DeliveryServer {
+  id: string; project_id: string; environment: string; purpose: string;
+  host: string; port: number; owner: string;
+}
+export type ReleaseRecord = Pick<Deployment, 'id' | 'project_id' | 'target_env' | 'version' | 'status' | 'confirmed_at' | 'completed_at'>;
+export interface WorkItem {
+  project_id: string; issue_id: string; cr_id: string | null;
+  title: string; status: string; updated_at: string;
+}
+export const listWorkItems = () => ipc<WorkItem[]>('list_work_items');
+export const listDeliveryServers = () => ipc<DeliveryServer[]>('list_delivery_servers');
+export const saveDeliveryServer = (server: DeliveryServer) => ipc<void>('save_delivery_server', { server });
+export const removeDeliveryServer = (projectId: string, id: string) =>
+  ipc<void>('remove_delivery_server', { projectId, id });
+export const listReleaseRecords = () => ipc<ReleaseRecord[]>('list_release_records');

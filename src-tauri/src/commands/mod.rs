@@ -43,3 +43,4 @@ pub mod system;
 pub mod trace;
 pub mod widget;
 pub mod workspace;
+pub mod lifecycle;

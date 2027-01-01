@@ -58,6 +58,7 @@ pub async fn list_deployments(
 pub async fn generate_deploy_script(
     project_id: String,
     target_env: Option<String>,
+    version: Option<String>,
     state: &AppState,
 ) -> Result<Deployment, String> {
     let project = sqlx::query_as::<_, Project>("SELECT * FROM projects WHERE id=?")
@@ -68,6 +69,10 @@ pub async fn generate_deploy_script(
         .ok_or_else(|| format!("project {} not found", project_id))?;
 
     let env = target_env.unwrap_or_else(|| "production".to_string());
+    let version = version.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    if version.as_ref().is_some_and(|s| s.len() > 128 || s.contains(char::is_control)) {
+        return Err("版本标记过长或包含控制字符".into());
+    }
     let cfg: DeployYaml = crate::commands::run_config::effective_config(&project)
         .as_deref()
         .and_then(|y| serde_yaml::from_str(y).ok())
@@ -81,13 +86,14 @@ pub async fn generate_deploy_script(
 
     let id = Uuid::new_v4().to_string();
     sqlx::query(
-        "INSERT INTO deployments (id, project_id, target_env, script, status)
-         VALUES (?, ?, ?, ?, 'pending_confirm')",
+        "INSERT INTO deployments (id, project_id, target_env, script, version, status)
+         VALUES (?, ?, ?, ?, ?, 'pending_confirm')",
     )
     .bind(&id)
     .bind(&project_id)
     .bind(&env)
     .bind(&script)
+    .bind(version)
     .execute(&state.db)
     .await
     .map_err(|e| e.to_string())?;
@@ -118,12 +124,15 @@ pub async fn update_deploy_script(
         return Err(format!("部署 {} 状态为 {}，不可编辑", dep.id, dep.status));
     }
 
-    sqlx::query("UPDATE deployments SET script=? WHERE id=?")
+    let saved = sqlx::query("UPDATE deployments SET script=? WHERE id=? AND status='pending_confirm'")
         .bind(&script)
         .bind(&deployment_id)
         .execute(&state.db)
         .await
         .map_err(|e| e.to_string())?;
+    if saved.rows_affected() != 1 {
+        return Err("部署状态已变化，请刷新".into());
+    }
 
     sqlx::query_as::<_, Deployment>("SELECT * FROM deployments WHERE id=?")
         .bind(&deployment_id)
@@ -150,11 +159,14 @@ pub async fn delete_deployment(
         return Err("部署正在执行中，无法删除".to_string());
     }
 
-    sqlx::query("DELETE FROM deployments WHERE id=?")
+    let removed = sqlx::query("DELETE FROM deployments WHERE id=? AND status!='running'")
         .bind(&deployment_id)
         .execute(&state.db)
         .await
         .map_err(|e| e.to_string())?;
+    if removed.rows_affected() != 1 {
+        return Err("部署状态已变化，请刷新".into());
+    }
     Ok(())
 }
 
@@ -162,6 +174,7 @@ pub async fn delete_deployment(
 #[autoforge_macros::command]
 pub async fn confirm_deploy(
     deployment_id: String,
+    expected_script: Option<String>,
     state: &AppState,
 ) -> Result<Deployment, String> {
     let dep = sqlx::query_as::<_, Deployment>("SELECT * FROM deployments WHERE id=?")
@@ -181,13 +194,21 @@ pub async fn confirm_deploy(
         .await
         .map_err(|e| e.to_string())?;
 
-    sqlx::query(
-        "UPDATE deployments SET status='running', confirmed_at=datetime('now') WHERE id=?",
+    if expected_script.as_ref().is_some_and(|s| s != &dep.script) {
+        return Err("部署脚本已更新，请刷新后重新核对".into());
+    }
+    let claimed = sqlx::query(
+        "UPDATE deployments SET status='running', confirmed_at=datetime('now')
+         WHERE id=? AND status='pending_confirm' AND script=?",
     )
     .bind(&deployment_id)
+    .bind(&dep.script)
     .execute(&state.db)
     .await
     .map_err(|e| e.to_string())?;
+    if claimed.rows_affected() != 1 {
+        return Err("部署状态或脚本已变化，请重新核对".into());
+    }
 
     let mut deploy_cmd = crate::core::platform::shell(&dep.script);
     deploy_cmd

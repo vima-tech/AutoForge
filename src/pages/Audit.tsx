@@ -1,3 +1,5 @@
+import type { Discussion } from '../components/ProjectKnowledge';
+import ExecutionBasis from '../components/ExecutionBasis';
 import React, { useState, useEffect, useCallback, useRef, useMemo, useSyncExternalStore } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
@@ -16,7 +18,7 @@ import { ReaderToc } from '../components/ReaderToc';
 import { toggleMaximizeOnDoubleClick } from '../lib/window';
 import { fmtShort, fmtFull } from '../utils/datetime';
 import {
-  listActiveProjects, listChangeRequests, listChangeRequestsPage, countPendingIssueReviews, getChangeRequestByIssue, getWorktreeSession, getCodeDiff, review2, review2Batch, getCrGrade,
+  listActiveProjects, listChangeRequests, listChangeRequestsPage, countPendingIssueReviews, getChangeRequest, getChangeRequestByIssue, getWorktreeSession, getCodeDiff, review2, review2Batch, getCrGrade,
   retryChangeRequest, deleteChangeRequest, retryAnalysis, reanalyzeWithFeedback, deferIssue, reactivateIssue,
   openUrl, getIssue, listIssuesPage, listIssueStatuses, listIssuesByStatuses, listIssueTitles, exportIssues,
   getIssueAnalysis, review1, review1Batch, parseAnalysisSpec, updateIssueAcceptance, refineTriage, rejectIssues,
@@ -1475,14 +1477,14 @@ function ConflictResolver({ crId, onAiResolve, onRefresh, showError, busy, resol
 
 // ── LedgerView：全量需求总账（玻璃墙）──────────────────────────────────────────
 // 只「看 / 下钻 / 整理」：所有状态可见 + 筛选搜索；状态只读、优先级不可拖；无拖拽/改状态/指派。
-const LEDGER_STATUS_LABEL: Record<string, string> = {
+export const LEDGER_STATUS_LABEL: Record<string, string> = {
   triage: '待整理', pending_analysis: '分析中', analysis_failed: '分析失败',
   pending_issue_review: '需求审核', pending_execution: '待编码', executing: '编码中',
   pending_code_review: '代码审核', pending_merge: '待合并', merge_testing: '合并中', merge_ready: '待落地', merged: '已合并',
   reverting: '撤销中', reverted: '已撤销',
   rejected: '已拒绝', deferred: '暂不处置', merge_failed: '合并失败', merge_conflict: '合并冲突', execution_failed: '执行失败', no_change_needed: '无需改动',
 };
-const LEDGER_STATUS_CHIP: Record<string, string> = {
+export const LEDGER_STATUS_CHIP: Record<string, string> = {
   triage: '', pending_analysis: 'amber', analysis_failed: 'red', pending_issue_review: 'amber',
   executing: 'blue', pending_code_review: 'amber', merged: 'green', rejected: '', deferred: 'violet', merge_failed: 'red',
   merge_conflict: 'amber', no_change_needed: 'blue', reverting: 'amber', reverted: 'violet',
@@ -1559,7 +1561,7 @@ const LEDGER_PAGE = 50;   // 总账每次滚动加载的条数
 const CR_ACTIVE_CAP = 500;   // 活动集（非合并 CR）单次上限——远超工作流可能的在产数
 const CR_MERGED_PAGE = 50;   // 已合并 CR 每次滚动加载的条数
 
-function LedgerView({ projectId, refreshKey, sel, onSelectIssue, onRefineTriage, onRejectIssues, refiningIds, showMerged, onToggleMerged, mergedCount, initialStatus }: {
+function LedgerView({ projectId, refreshKey, sel, onSelectIssue, onRefineTriage, onRejectIssues, refiningIds, showMerged, onToggleMerged, mergedCount, initialStatus, initialSearch = '' }: {
   projectId: string; refreshKey: number; sel: Sel | null; onSelectIssue: (id: string) => void;
   onRefineTriage: (ids: string[]) => Promise<void> | void;
   onRejectIssues: (ids: string[]) => Promise<void> | void;
@@ -1568,10 +1570,10 @@ function LedgerView({ projectId, refreshKey, sel, onSelectIssue, onRefineTriage,
   // 与功能审计页共享的「显示已合并需求」开关（默认隐藏）。
   showMerged: boolean; onToggleMerged: () => void; mergedCount: number;
   // 流水线节点跳转预置的初始状态筛选（缺省 'all'）。
-  initialStatus?: string;
+  initialStatus?: string; initialSearch?: string;
 }) {
-  const [search, setSearch] = useState('');
-  const [dq, setDq] = useState('');            // 防抖后的查询串（喂给后端）
+  const [search, setSearch] = useState(initialSearch);
+  const [dq, setDq] = useState(initialSearch);            // 防抖后的查询串（喂给后端）
   // 创建时间排序方向：true=正序（最早在前），false=倒序（最新在前，默认——总账看全量数据，新需求置前）。
   const [sortAsc, setSortAsc] = useState(false);
   const [statusFilter, setStatusFilter] = useState(initialStatus ?? 'all');
@@ -2178,25 +2180,28 @@ function AcceptancePanel({ issue }: { issue: Issue }) {
     setSaving(true); setErr('');
     try {
       const parsed = JSON.parse(text);
-      if (!Array.isArray(parsed)) throw new Error('需为 JSON 数组');
+      if (!Array.isArray(parsed) || parsed.some(c => typeof c?.statement !== 'string' || !c.statement.trim() || (c.verify != null && typeof c.verify !== 'string'))) {
+        throw new Error('请输入验收数组，例如 [{"statement":"预期结果","verify":"验证方法"}]');
+      }
       await updateIssueAcceptance(issue.id, JSON.stringify(parsed));
       setCriteria(parsed); setEditing(false);
     } catch (e) { setErr(String(e)); }
     finally { setSaving(false); }
   };
 
-  if (criteria.length === 0 && !editing) return null;
+  if (criteria.length === 0 && !editing && issue.status !== 'pending_issue_review') return null;
   return (
     <>
       <h2 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Icon name="check" size={18} style={{ color: 'var(--green)' }} />验收标准
         <span style={{ fontSize: 'var(--text-caption)', color: 'var(--text-faint)', fontWeight: 400 }}>{issue.source_type === 'incubation' ? '项目包 · 一审可追加验收' : 'AI 生成 · 可审改'}</span>
         {!editing && (issue.source_type !== 'incubation' || issue.status === 'pending_issue_review') && (
-          <button className="btn btn-sm btn-accent" style={{ marginLeft: 'auto' }} onClick={() => { setText(JSON.stringify(criteria, null, 2)); setEditing(true); }}>
+          <button className="btn btn-sm btn-accent" style={{ marginLeft: 'auto' }} onClick={() => { setText(JSON.stringify(criteria.length ? criteria : [{statement:'', verify:''}], null, 2)); setEditing(true); }}>
             <Icon name="edit" size={13} />编辑
           </button>
         )}
       </h2>
+      {!criteria.length && !editing && <small>尚无验收条件，建议在通过前补充可检查的预期结果。</small>}
       {editing ? (
         <div className="field">
           <textarea value={text} onChange={e => setText(e.target.value)} rows={8}
@@ -2232,6 +2237,7 @@ function IssueReportBody({ issue, analysis, analysisLoading }: {
   return (
     <div className="report">
       <h2><Icon name="inbox" size={18} style={{ color: 'var(--ember)' }} />需求描述</h2>
+      {issue.source_ref && <small>来源 · {issueSourceMeta(issue.source_type).label} · {issue.source_ref}</small>}
       <p style={{ whiteSpace: 'pre-line' }}>{issue.description || '（无描述）'}</p>
 
       <BugCarrier issue={issue} />
@@ -2583,8 +2589,9 @@ function IssueDetailModal({ issueId, onClose, onReactivated, showOk, showError }
 
 // ── AuditPage ────────────────────────────────────────────────────────────────
 
-export default function AuditPage({ target, onTargetConsumed, openLedger, onLedgerConsumed, stageTarget, onStageConsumed }: {
-  target: { projectId: string; issueId: string } | null;
+export default function AuditPage({ discuss, target, onTargetConsumed, openLedger, onLedgerConsumed, stageTarget, onStageConsumed }: {
+  discuss: (d:Discussion)=>void;
+  target: { projectId: string; issueId: string; crId?: string } | null;
   onTargetConsumed: () => void;
   /** 由通知导航请求自动打开「全量需求总账」弹窗（新需求录入）。 */
   openLedger?: boolean;
@@ -2616,6 +2623,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   // 从总账下钻、但无审核闸口归宿的需求（已拒绝 / 暂不处置 / 待整理等）的「详情查看」浮层。
   const [detailIssueId, setDetailIssueId] = useState<string | null>(null);
   // 总账打开时的初始状态筛选：流水线节点跳到 triage/分析中/已合并等只读环节时预置。
+  const [ledgerSearch,setLedgerSearch]=useState('');
   const [ledgerStatus, setLedgerStatus] = useState<string | undefined>(undefined);
   // 总账刷新信号：整理/拒绝后自增，触发总账重载首页（背景事件刷新不动它，避免浏览中被重置）。
   const [ledgerRefresh, setLedgerRefresh] = useState(0);
@@ -2900,12 +2908,12 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
 
   // 从总账下钻到某需求的 CR：先查已载入集合，未命中再按需补拉单条并并入 crs，
   // 恢复「分批加载前全量在内存」时的下钻能力（如下钻到较早的已合并 CR）。
-  const resolveCr = useCallback(async (issueId: string): Promise<ChangeRequest | undefined> => {
-    const inMem = crs.find(c => c.issue_id === issueId);
+  const resolveCr = useCallback(async (issueId: string, crId?: string): Promise<ChangeRequest | undefined> => {
+    const inMem = crs.find(c => c.issue_id === issueId && (!crId || c.id===crId));
     if (inMem) return inMem;
     try {
-      const fetched = await getChangeRequestByIssue(issueId);
-      if (fetched) {
+      const fetched = crId ? await getChangeRequest(crId) : await getChangeRequestByIssue(issueId);
+      if (fetched && fetched.issue_id === issueId) {
         setCrs(prev => prev.some(c => c.id === fetched.id) ? prev : [...prev, fetched]);
         if (!(fetched.issue_id in issueTitles)) {
           const rows = await listIssueTitles([fetched.issue_id]);
@@ -2998,7 +3006,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
     if (!target) return;
     if (!projects.length) return;  // 等项目列表就绪
     const proj = projects.find(p => p.id === target.projectId);
-    if (!proj) { onTargetConsumed(); return; }  // 目标项目不在产，放弃跳转
+    if (!proj) { showError('目标项目已停用或归档，请返回核对项目。'); onTargetConsumed(); return; }  // 目标项目不在产，放弃跳转
     if (proj.id !== activeProject?.id) setActiveProject(proj);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target, projects]);
@@ -3010,7 +3018,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
     const tid = target.issueId;
     // 标记本项目 gate 已定，避免默认落位 effect 把跳转目标的闸口覆盖掉。
     gateInitRef.current = loadedProjectId;
-    const pending = pendingIssues.find(i => i.id === tid);
+    const pending = !target.crId && pendingIssues.find(i => i.id === tid);
     if (pending) {
       setGate('issue');
       setSel({ kind: 'issue', id: pending.id });
@@ -3020,7 +3028,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
     let cancelled = false;
     (async () => {
       // 分批加载下 CR 可能未载入，resolveCr 命中内存则直接用、否则按需补拉单条。
-      const cr = await resolveCr(tid);
+      const cr = await resolveCr(tid, target.crId);
       if (cancelled) return;
       if (cr) {
         setGate('code');
@@ -3033,7 +3041,9 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
         if (cancelled) return;
         if (iss) {
           if (iss.status === 'merged') setShowMerged(true);  // 已合并需求需开启显示才在总账可见
-          setSel({ kind: 'issue', id: tid }); setShowLedger(true);
+          setSel({ kind: 'issue', id: tid });
+          if (iss.status === 'triage') { setLedgerSearch(tid); setLedgerStatus('triage'); setShowLedger(true); }
+          else setDetailIssueId(tid);
         }
         setDecided(null); onTargetConsumed();
       }
@@ -3075,7 +3085,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
   }, [stageTarget, loadedProjectId]);
 
   // 总账关闭后清掉预置筛选，下次从常规入口打开时回到「全部」。
-  useEffect(() => { if (!showLedger) { setLedgerStatus(undefined); setLedgerProjOpen(false); } }, [showLedger]);
+  useEffect(() => { if (!showLedger) { setLedgerSearch(''); setLedgerStatus(undefined); setLedgerProjOpen(false); } }, [showLedger]);
   // 总账项目切换下拉：点击外部关闭。
   useEffect(() => {
     if (!ledgerProjOpen) return;
@@ -4176,7 +4186,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
     <div className="audit-page">
       <div className="audit-top audit-head-main">
         <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
-          <span className="en">AUDIT</span><span className="cn">· 功能审计</span>
+          <span className="en">AUDIT</span><span className="cn">· 变更审核</span>
         </div>
         {activeProject && (
           <div className="seg" style={{ marginLeft: 6 }}>
@@ -4190,6 +4200,11 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
             </button>
           </div>
         )}
+        {activeProject && (selectedIssue||cr) && <button className="btn btn-sm" onClick={()=>{
+          const id=selectedIssue?.id||cr!.issue_id;
+          const title=selectedIssue?.title||issueTitles[id]||id;
+          discuss({projectId:activeProject.id, source:title, prompt:'请核对需求「'+title+'」 '+id+(cr?'，变更 '+cr.id+' · '+cr.status:'')+'。请梳理受影响模块、未决问题与验证方法。'});
+        }}><Icon name="chat" size={14}/>讨论</button>}
         {activeProject && (
           <BranchLauncher
             branches={branches} branchPreviews={branchPreviews}
@@ -4378,6 +4393,9 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
                     </div>
                   </div>
                   <div className="diff-viewport scroll">
+                    {tab === 'report' && !crLoading && (
+                      <ExecutionBasis key={cr.id} cr={cr} issue={issuesById[cr.issue_id]} session={session} runs={runs}/>
+                    )}
                     {/* AI 变更摘要卡片：报告 tab 顶部，基于 diff 实时生成（仅有实际改动的 CR）。 */}
                     {tab === 'report' && !NO_CHANGE_STATUSES.includes(cr.status) && !FAILED_STATUSES.includes(cr.status) && (
                       <ChangeSummaryCard crId={cr.id} enabled={!crLoading} />
@@ -4521,7 +4539,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
           onClose={() => setIntakeOpen(false)}
         >
           <div style={{ height: 'min(620px, 78vh)', display: 'flex', flexDirection: 'column' }}>
-            <IntakePanel key={activeProject.id} projectId={activeProject.id} tabOrder={['bulk', 'manual', 'github', 'webhook']} />
+            <IntakePanel key={activeProject.id} projectId={activeProject.id} tabOrder={['manual', 'bulk']} />
           </div>
         </Modal>
       )}
@@ -4534,7 +4552,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
               {activeProject && (
                 <div ref={ledgerProjRef} style={{ position: 'relative' }}>
                   <button type="button" className="chip ember" onClick={() => setLedgerProjOpen(o => !o)}
-                    title="切换项目（同步功能审计页）"
+                    title="切换项目（同步变更审核页）"
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', border: 'none' }}>
                     {activeProject.name}
                     <Icon name="chevDown" size={12} style={{ transition: 'transform .15s', transform: ledgerProjOpen ? 'rotate(180deg)' : 'none' }} />
@@ -4594,7 +4612,7 @@ export default function AuditPage({ target, onTargetConsumed, openLedger, onLedg
               refiningIds={refiningIds}
               showMerged={showMerged} onToggleMerged={() => setShowMerged(v => !v)}
               mergedCount={mergedTotal}
-              initialStatus={ledgerStatus} />
+              initialStatus={ledgerStatus} initialSearch={ledgerSearch} />
           </div>
         </Modal>
       )}

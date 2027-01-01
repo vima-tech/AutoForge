@@ -1,3 +1,7 @@
+import Delivery from './Delivery';
+import { ProjectDirectory } from '../components/DeliveryInventory';
+import ProjectKnowledge, { type KnowledgeView, type Discussion } from '../components/ProjectKnowledge';
+import { listDeliveryServers,listReleaseRecords,type DeliveryServer,type ReleaseRecord } from '../services';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
@@ -1450,46 +1454,33 @@ function ProjectInfoTab({ project }: { project: Project }) {
   );
 }
 
-// ── ProjectNavItem ────────────────────────────────────────────────────────────
-
-function ProjectNavItem({ project, active, onClick }: {
-  project: Project; active: boolean; onClick: () => void;
-}) {
-  return (
-    <div
-      className={'set-nav-item' + (active ? ' active' : '')}
-      onClick={onClick}
-      style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3, padding: '9px 12px' }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
-        <div style={{ width: 26, height: 26, borderRadius: 7, background: active ? 'var(--ember)' : 'var(--bg-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-label)', fontWeight: 800, color: active ? 'var(--on-ember)' : 'var(--text-3)', flexShrink: 0, fontFamily: 'var(--font-display)' }}>
-          {project.name[0]}
-        </div>
-        <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'var(--text-body)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 5 }}>
-          {project.is_default && <Icon name="star" size={12} style={{ color: 'var(--ember-text)', flexShrink: 0 }} />}
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{project.name}</span>
-        </span>
-        <span className={'chip ' + (project.status === 'active' ? 'green' : '')} style={{ fontSize: 'var(--text-micro)', padding: '1px 5px', flexShrink: 0 }}>
-          {project.status === 'active' ? '启用' : '停用'}
-        </span>
-      </div>
-      <div style={{ paddingLeft: 34, fontSize: 'var(--text-caption)', color: active ? 'var(--ember-text)' : 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
-        {project.description || project.slug}
-      </div>
-    </div>
-  );
-}
-
 // ── ProjectsPage ──────────────────────────────────────────────────────────────
 
-type Tab = 'info' | 'materials' | 'intake' | 'spec' | 'config';
+type Tab='info'|'architecture'|'materials'|'spec'|'config'|'intake'|'docs'|'delivery'|'servers';
+export type ProjectLocation={projectId:string; tab:Tab; query:string; knowledge?:KnowledgeView};
 
-export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (projectId: string, learn?: boolean) => void } = {}) {
+export default function ProjectsPage({location,move,onOpenBlueprint,discuss,audit}:{
+  location:ProjectLocation;move:(target:ProjectLocation)=>void;
+  onOpenBlueprint:(pid:string,draft?:string,projectMode?:boolean)=>void;
+  discuss:(d:Discussion)=>void;audit:(pid:string,issueId:string)=>void;
+}) {
+  const {projectId:selectedId,tab:activeTab,query,knowledge='map'}=location;
+  const setActiveTab=(tab:Tab)=>move({...location,tab});
+  const setSelectedId=(id:string|null)=>move({projectId:id||'',tab:'info',query});
+  const [servers,setServers]=useState<DeliveryServer[]>([]);
+  const [records,setRecords]=useState<ReleaseRecord[]>([]);
+  const [refresh,setRefresh]=useState(0);
+  const [inventoryError,setInventoryError]=useState('');
+  useEffect(()=>{
+    let alive=true;
+    Promise.all([listDeliveryServers(),listReleaseRecords()]).then(([hosts,versions])=>{
+      if(alive){setServers(hosts);setRecords(versions);setInventoryError('')}
+    }).catch(e=>{if(alive)setInventoryError(String(e))});
+    return ()=>{alive=false};
+  },[refresh,selectedId,activeTab]);
   const [projects, setProjects]         = useState<Project[]>([]);
   const [loading, setLoading]           = useState(true);
   const [error, setError]               = useState('');
-  const [selectedId, setSelectedId]     = useState<string | null>(null);
-  const [activeTab, setActiveTab]       = useState<Tab>('info');
   const [showCreate, setShowCreate]     = useState(false);
   const [editProject, setEditProject]   = useState<Project | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
@@ -1506,11 +1497,6 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
     try {
       const ps = await listProjects();
       setProjects(ps);
-      // auto-select first project if none selected
-      setSelectedId(id => {
-        if (id && ps.some(p => p.id === id)) return id;
-        return ps[0]?.id ?? null;
-      });
     } catch (e) { setError(String(e)); }
     finally { setLoading(false); }
   }, []);
@@ -1589,18 +1575,16 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
     }
   };
 
-  const selectProject = (id: string) => {
-    setSelectedId(id);
-    setActiveTab('info');
-  };
+  const project=selectedProject;
+  const section=activeTab==='servers'?'delivery':activeTab==='intake'?'config':['spec','docs'].includes(activeTab)?'materials':activeTab;
+  const hosts=servers.filter(s=>s.project_id===selectedId);
+  const versions=records.filter(s=>s.project_id===selectedId);
 
   return (
     <div className="content">
-      {/* top bar */}
-      <div className="audit-top">
-        <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
-          <span className="en">PROJECTS</span><span className="cn">· 项目管理</span>
-        </div>
+      <div className="audit-top lc-header">
+        {selectedId&&<button className="btn btn-ghost btn-sm" onClick={()=>setSelectedId(null)}><Icon name="chevLeft" size={15}/>全部项目</button>}
+        <strong>{project?.name||'项目目录'}</strong>
         <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={openRecycle} title="回收站：已归档项目可恢复或彻底删除">
           <Icon name="trash" size={14} />回收站
         </button>
@@ -1609,57 +1593,17 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
         </button>
       </div>
 
-      {/* left-right split */}
-      <div className="set-wrap">
-
-        {/* left: project list */}
-        <div className="set-nav scroll" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {error && (
-            <div style={{ fontSize: 'var(--text-caption)', color: 'var(--red-text)', padding: '6px 10px', margin: '0 0 6px' }}>{error}</div>
-          )}
-          {loading ? (
-            <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', padding: '12px 12px' }}>加载中…</div>
-          ) : projects.length === 0 ? (
-            <div style={{ padding: '24px 12px', textAlign: 'center' }}>
-              <div className="empty-line" style={{ marginBottom: 10 }}>暂无项目</div>
-              <button className="btn btn-sm" onClick={() => setShowCreate(true)}>
-                <Icon name="plus" size={12} />新建项目
-              </button>
-            </div>
-          ) : (
-            projects.map(p => (
-              <ProjectNavItem key={p.id} project={p} active={selectedId === p.id} onClick={() => selectProject(p.id)} />
-            ))
-          )}
-        </div>
-
-        {/* right: project detail */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
-          {selectedProject ? (
-            <>
-              {/* project header */}
-              <div style={{ padding: '14px 24px 12px', borderBottom: '1px solid var(--border)', flexShrink: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-                  <div style={{ width: 42, height: 42, borderRadius: 12, background: 'var(--ember)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-heading)', fontWeight: 800, color: 'var(--on-ember)', fontFamily: 'var(--font-display)', flexShrink: 0 }}>
-                    {selectedProject.name[0]}
-                  </div>
-                  <div style={{ flex: '1 1 220px', minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: 'var(--text-section)', fontWeight: 700 }}>{selectedProject.name}</span>
-                      <span className={'chip ' + (selectedProject.status === 'active' ? 'green' : '')} style={{ fontSize: 'var(--text-micro)', padding: '1px 7px' }}>
-                        {selectedProject.status === 'active' ? '启用中' : '已停用'}
-                      </span>
-                      {selectedProject.is_default && (
-                        <span className="chip ember" style={{ fontSize: 'var(--text-micro)', padding: '1px 7px', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                          <Icon name="star" size={11} />默认
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ fontSize: 'var(--text-label)', color: 'var(--text-3)', fontFamily: 'var(--font-mono)', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {selectedProject.repo_path || '仓库路径未配置'}
-                    </div>
-                  </div>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+      {(error||inventoryError)&&<div className="lc-pad" role="alert">{error||inventoryError}</div>}
+      {!selectedProject?(loading?<div className="empty-compact">加载中…</div>:
+        <ProjectDirectory projects={projects} servers={servers} records={records} query={query}
+          onQuery={q=>move({...location,query:q})} open={(id,tab)=>move({projectId:id,tab,query})}/>):
+        <div className="content" key={selectedId}>
+          <div className="lc-line lc-pad">
+            <div className="seg">{([['info','项目总览'],['architecture','功能与架构'],['materials','资料与规格'],['delivery','交付与运维'],['config','项目配置']] as const).map(([id,label])=>
+              <button key={id} className={section===id?'on':''} onClick={()=>setActiveTab(id)}>{label}</button>)}</div>
+            <span className="chip">{selectedProject.status==='active'?'启用中':'已停用'}</span>
+          </div>
+          {section==='info'&&<div className="lc-line lc-pad">
                     <button
                       className="btn btn-sm"
                       style={selectedProject.is_default ? { color: 'var(--ember-text)' } : undefined}
@@ -1676,7 +1620,7 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
                     <button className="btn btn-sm" onClick={() => onOpenBlueprint?.(selectedProject.id)} title="到「需求孵化台」：把大需求改动炼成 PRD / 规格 / 任务并一键编码开发">
                       <Icon name="layers" size={13} />需求孵化台
                     </button>
-                    <button className="btn btn-sm" onClick={() => onOpenBlueprint?.(selectedProject.id, true)}>
+                    <button className="btn btn-sm" onClick={() => move({...location,tab:'architecture',knowledge:'learn'})}>
                       <Icon name="layers" size={13} />项目学习
                     </button>
                     <button className="btn btn-sm" onClick={() => setEditProject(selectedProject)}>
@@ -1685,44 +1629,28 @@ export default function ProjectsPage({ onOpenBlueprint }: { onOpenBlueprint?: (p
                     <button className="btn btn-sm" style={{ color: 'var(--red-text)' }} onClick={() => setDeleteTarget(selectedProject)} title="归档项目（移入回收站，数据保留）">
                       <Icon name="trash" size={13} />归档
                     </button>
-                  </div>
-                </div>
-
-                {/* tabs (DESIGN.md: .seg replaces underline tabs) */}
-                <div className="seg" style={{ flexWrap: 'wrap' }}>
-                  {([['info', '基本信息', 'sliders'], ['materials', '物料库', 'folder'], ['intake', '需求入口', 'inbox'], ['spec', '规格', 'layers'], ['config', '运行配置', 'cpu']] as const).map(([id, label, ic]) => (
-                    <button
-                      key={id}
-                      className={activeTab === id ? 'on' : ''}
-                      onClick={() => setActiveTab(id as Tab)}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-                    >
-                      <Icon name={ic} size={13} />{label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* tab content */}
-              <div style={{ flex: 1, overflow: 'hidden', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+              <button className="btn btn-sm" onClick={()=>discuss({projectId:selectedId,source:selectedProject.name,prompt:'请结合当前项目分析以下问题：'})}><Icon name="chat" size={14}/>项目讨论</button>
+          </div>}
+          {section==='materials'&&<div className="lc-line lc-pad"><div className="seg">
+            {([['materials','物料库'],['spec','项目规格'],['docs','工作区文档']] as const).map(([id,label])=>
+              <button key={id} className={activeTab===id?'on':''} onClick={()=>setActiveTab(id)}>{label}</button>)}
+          </div></div>}
+          {section==='config'&&<div className="lc-line lc-pad"><div className="seg">
+            <button className={activeTab==='config'?'on':''} onClick={()=>setActiveTab('config')}>运行配置</button>
+            <button className={activeTab==='intake'?'on':''} onClick={()=>setActiveTab('intake')}>外部需求接入</button>
+          </div></div>}
+          {section==='delivery'&&<Delivery key={activeTab} project={selectedProject} audit={id=>audit(selectedId,id)} discuss={discuss} initialStage={activeTab==='servers'?'servers':'summary'}
+            servers={hosts} records={versions} refresh={()=>setRefresh(n=>n+1)} configure={()=>setActiveTab('config')}/>}
+          {(activeTab==='architecture'||activeTab==='docs')&&<ProjectKnowledge key={activeTab+knowledge}
+            project={selectedProject} mode={activeTab==='docs'?'docs':knowledge}
+            setMode={m=>move({...location,knowledge:m})} discuss={discuss} audit={audit}
+            blueprint={draft=>onOpenBlueprint(selectedId,draft,!draft)} delivery={()=>setActiveTab('delivery')}/>}
                 {activeTab === 'info'      && <ProjectInfoTab project={selectedProject} />}
                 {activeTab === 'materials' && <MaterialsPanel key={selectedProject.id} projectId={selectedProject.id} />}
-                {activeTab === 'intake'    && <IntakePanel key={selectedProject.id} projectId={selectedProject.id} tabOrder={['webhook', 'github', 'bulk', 'manual']} />}
+                {activeTab === 'intake'    && <IntakePanel key={selectedProject.id} projectId={selectedProject.id} tabOrder={['github', 'webhook']} />}
                 {activeTab === 'spec'      && <SpecPanel key={selectedProject.id} projectId={selectedProject.id} />}
-                {activeTab === 'config'    && <ConfigPanel key={selectedProject.id} project={selectedProject} onSaved={load} />}
-              </div>
-            </>
-          ) : (
-            <div className="empty" style={{ height: '100%' }}>
-              <Icon name="box" size={40} style={{ opacity: .3 }} />
-              <div>
-                {projects.length === 0 && !loading ? '还没有项目' : '从左侧选择一个项目'}
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-
+          {activeTab==='config'&&<ConfigPanel project={selectedProject} onSaved={load}/>}
+        </div>}
       {/* modals */}
       {showCreate && (
         <ProjectCreateModal

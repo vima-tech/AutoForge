@@ -32,7 +32,7 @@ type Props = {
   onOpenDelivery?: (pid: string) => void;
 };
 type Comparison = { preview: Preview; all: boolean; title: string };
-const steps = ['资料与需求', '拆包与核对', '发布与跟踪'];
+const steps = ['资料与需求', '拆包与核对', '提交与跟踪'];
 const ratio = (n: number, total: number) => (total ? n + '/' + total : '暂无适用项');
 const status: Record<string, string> = {
   pending_analysis: '等待分析',
@@ -153,7 +153,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery,
       return r.status
         ? '存量'
         : ready(v)
-          ? '可发布'
+          ? '可提交'
           : v?.reasons.some((s) => s.startsWith('等待'))
             ? '等待'
             : '待核';
@@ -394,7 +394,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery,
               disabled={!valid.length || busy}
               onClick={() => setConfirm(true)}
             >
-              发布所选 {valid.length} 包
+              提交所选 {valid.length} 包
             </button>
           </>
         )}
@@ -422,7 +422,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery,
           </span>
         </div>
         <div>
-          <span>本轮可发布</span>
+          <span>本轮可提交</span>
           <strong>{view.rows.filter(ready).length} 包</strong>
           <span>
             已关联 {view.rows.filter((v) => v.link).length} · 已合并{' '}
@@ -611,7 +611,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery,
             {'requirements' in current && verdict && (
               <>
                 {verdict.changed && (
-                  <span className="inc-warn">原始发布快照未改动，新资料有差异，请核对后另建增量。</span>
+                  <span className="inc-warn">原始提交快照未改动，新资料有差异，请核对后另建增量。</span>
                 )}
                 {verdict.link && (
                   <>
@@ -632,7 +632,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery,
                             setHandoff(
                               JSON.stringify(
                                 {
-                                  发布时: released,
+                                  提交时: released,
                                   当前: {
                                     package: current,
                                     requirements: board.items.filter(
@@ -655,7 +655,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery,
                           })
                         }
                       >
-                        查看发布快照
+                        查看提交快照
                       </button>
                       <button
                         className="btn btn-sm"
@@ -864,7 +864,7 @@ export default function ProjectIncubator({ project, onOpenAudit, onOpenDelivery,
       {edit && <Editor edit={edit} view={view} busy={busy} save={save} close={close} error={error} />}
       {confirm && (
         <Modal
-          title={project.name + ' · 确认发布 ' + valid.length + ' 包'}
+          title={project.name + ' · 确认提交 ' + valid.length + ' 包'}
           onClose={close}
           busy={busy}
           footer={

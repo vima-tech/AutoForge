@@ -32,3 +32,4 @@ pub mod test_run;
 pub mod test_session;
 pub mod widget;
 pub mod worktree;
+pub mod lifecycle;

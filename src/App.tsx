@@ -4,14 +4,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import Icon from './components/Icon';
 import logoUrl from './assets/logo.png';
 import { MeAvatar } from './components/Avatar';
-import Dashboard from './pages/Dashboard';
+import { Workspace, type WorkspaceView, type IssueLink } from './pages/Workspace';
+import type { Discussion } from './components/ProjectKnowledge';
+import type { ProjectLocation } from './pages/Projects';
 import ConversationsPage from './pages/Conversations';
 import AuditPage from './pages/Audit';
 import ProjectsPage from './pages/Projects';
 import BlueprintPage from './pages/Blueprint';
-import DeliveryPage from './pages/Delivery';
+
 import SettingsPage from './pages/Settings';
-import TracePage from './pages/Trace';
+
 import QuickCapture from './components/QuickCapture';
 import OperatorPanel from './components/OperatorPanel';
 import Toast, { type ToastData } from './components/Toast';
@@ -20,7 +22,7 @@ import { getSystemHealth, getSystemResources, checkClaudeAuth, getBadgeCounts, u
 import { THEME_STORAGE_KEY, RAIL_STORAGE_KEY, DENSITY_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, FONT_SIZE_CHANGED_EVENT, FONT_SIZE_STEP, FONT_SIZE_DEFAULT, QUICK_CAPTURE_SHORTCUT_KEY, VOICE_INPUT_SHORTCUT_KEY, SHORTCUT_CHANGED_EVENT, RES_MONITOR_KEY, RES_MONITOR_CHANGED_EVENT, applyRailMode, applyDensity, applyFontSize, clampFontSize, oppositeMode, parseRailMode, parseDensity, parseFontSize, parseResMonitor, parseTheme, themeIdOf, parseQuickCaptureShortcut, parseVoiceInputShortcut, comboMatchesEvent, formatCombo, type ThemeSelection, type QuickCaptureShortcut } from './theme';
 import { triggerVoiceInput } from './lib/voiceInput';
 
-type Page = 'home' | 'chat' | 'projects' | 'blueprint' | 'delivery' | 'audit' | 'trace' | 'settings';
+type Page = WorkspaceView | 'projects' | 'audit' | 'chat' | 'settings';
 
 const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 const win = () => getCurrentWindow();
@@ -105,12 +107,10 @@ function ForgeLogo({ size = 38 }: { size?: number }) {
 }
 
 const NAV: { id: Page; name: string; ic: string }[] = [
-  { id: 'home',     name: '主页',     ic: 'home' },
-  { id: 'chat',     name: '会议室',   ic: 'chat' },
-  { id: 'projects', name: '项目管理', ic: 'box' },
-  { id: 'blueprint', name: '需求孵化台', ic: 'layers' },
-  { id: 'delivery', name: '交付流水线', ic: 'package' },
-  { id: 'audit',    name: '功能审计', ic: 'audit' },
+  { id:'home', name:'工作台', ic:'home' },
+  { id:'issues', name:'需求', ic:'inbox' },
+  { id:'projects', name:'项目', ic:'box' },
+  { id:'chat', name:'会议室', ic:'chat' },
 ];
 
 export default function App() {
@@ -127,9 +127,24 @@ export default function App() {
   const [scaleToast, setScaleToast] = useState<ToastData | null>(null);
   const [notifUnread, setNotifUnread] = useState(0);
   const [page,  setPage]  = useState<Page>(() => {
-    const saved = sessionStorage.getItem('AutoForge:page') as Page | null;
-    return saved && (['home', 'chat', 'projects', 'blueprint', 'delivery', 'audit', 'settings'] as string[]).includes(saved) ? saved : 'home';
+    const saved = sessionStorage.getItem('AutoForge:page') as Page | 'delivery' | null;
+    if(saved==='delivery')return 'projects';
+    return saved && ['home','running','trace','overview','issues','triage','chat','projects','blueprint','settings'].includes(saved)?saved:'home';
   });
+  const [scope,setScope]=useState('');
+  const [location,move]=useState<ProjectLocation>({projectId:'',tab:'info',query:''});
+  const [discussion,setDiscussion]=useState<Discussion|null>(null);
+  const [projectDiscussion,setProjectDiscussion]=useState(false);
+  const [returnPage,setReturnPage]=useState<Page>('home');
+  const context=page==='audit'?returnPage:page;
+  const activeNav=['issues','triage','blueprint'].includes(context)?'issues':['home','running','overview','trace'].includes(context)?'home':context;
+  function navigate(next:Page){
+    setProjectDiscussion(false);setPage(next);setAuditTarget(null);setAuditStage(null);setAuditOpenLedger(false);setDiscussion(null);setBlueprintTarget(null);
+    sessionStorage.setItem('AutoForge:page',next);
+  }
+  function showProject(next:ProjectLocation) {
+    move(next);setScope(next.projectId);navigate('projects');
+  }
   const [theme, setTheme] = useState<ThemeSelection>(() => parseTheme(localStorage.getItem(THEME_STORAGE_KEY)));
   const [health, setHealth] = useState<SystemHealth | null>(null);
   const [resMonEnabled, setResMonEnabled] = useState(() => parseResMonitor(localStorage.getItem(RES_MONITOR_KEY)));
@@ -138,48 +153,40 @@ export default function App() {
   // Window maximize state drives the .os-window shadow gutter (collapse it when maximized).
   const [maximized, setMaximized] = useState(false);
   // Cross-page jump target: Dashboard → Audit (an issue to open in 功能审计).
-  const [auditTarget, setAuditTarget] = useState<{ projectId: string; issueId: string } | null>(null);
+  const [auditTarget, setAuditTarget] = useState<IssueLink | null>(null);
   // 通知导航请求自动打开「全量需求总账」弹窗（新需求录入）。
   const [auditOpenLedger, setAuditOpenLedger] = useState(false);
   // 主页完整流水线节点跳转：按项目 + 环节定位功能审计视图（gate 或总账筛选）。
   const [auditStage, setAuditStage] = useState<{ projectId: string; stage: string } | null>(null);
-  const goToAudit = useCallback((target: { projectId: string; issueId: string }) => {
+  const goToAudit = useCallback((target: IssueLink) => {
+    setReturnPage(context);setAuditStage(null);
     setAuditTarget(target);
     setPage('audit');
     sessionStorage.setItem('AutoForge:page', 'audit');
-  }, []);
+  }, [context]);
   const goToAuditStage = useCallback((projectId: string, stage: string) => {
+    setReturnPage(context);setAuditTarget(null);
     setAuditStage({ projectId, stage });
     setPage('audit');
     sessionStorage.setItem('AutoForge:page', 'audit');
-  }, []);
-  // 跨页跳转：Projects 的「项目蓝图」按钮 → 蓝图页并选中该项目。
-  const [blueprintTarget, setBlueprintTarget] = useState<{ projectId: string; learn?: boolean } | null>(null);
-  const goToBlueprint = useCallback((projectId: string, learn = false) => {
-    setBlueprintTarget({ projectId, learn });
-    setPage('blueprint');
-    sessionStorage.setItem('AutoForge:page', 'blueprint');
-  }, []);
-  // P4 跨页深链：孵化台「去原型设计 ↗」→ 交付页设计阶段并预选该项目 + 携 draftId（预选 PRD）。
-  const [deliveryTarget, setDeliveryTarget] = useState<{ projectId: string; stage?: string; draftId?: string } | null>(null);
-  const goToDelivery = useCallback((projectId: string, opts?: { stage?: string; draftId?: string }) => {
-    setDeliveryTarget({ projectId, stage: opts?.stage, draftId: opts?.draftId });
-    setPage('delivery');
-    sessionStorage.setItem('AutoForge:page', 'delivery');
-  }, []);
+  }, [context]);
+  const [blueprintTarget,setBlueprintTarget]=useState<{projectId:string;draftId?:string;projectMode?:boolean}|null>(null);
+  function goToBlueprint(projectId:string,draftId?:string,projectMode=false) {
+    navigate('blueprint');setScope(projectId);setBlueprintTarget({projectId,draftId,projectMode});
+  }
 
   // 通知收件箱跳转：切到目标页；若带 ref（CR/需求），解析为 { projectId, issueId }
   // 设进 auditTarget，由审计页 target effect 自动切换审核需求/代码闸口并选中该需求。
   const navigateFromNotification = useCallback(
     async (p: 'audit' | 'delivery' | 'chat', opts?: { openLedger?: boolean; ref?: { kind: 'cr' | 'issue'; id: string } }) => {
-      setPage(p);
-      sessionStorage.setItem('AutoForge:page', p);
+      if(p==='delivery'){showProject({projectId:'',tab:'info',query:''});return}
+      setReturnPage(context);navigate(p);
       if (opts?.openLedger) setAuditOpenLedger(true);
       if (p === 'audit' && opts?.ref) {
         try {
           if (opts.ref.kind === 'cr') {
             const cr = await getChangeRequest(opts.ref.id);
-            setAuditTarget({ projectId: cr.project_id, issueId: cr.issue_id });
+            setAuditTarget({ projectId: cr.project_id, issueId: cr.issue_id, crId: cr.id });
           } else {
             const iss = await getIssue(opts.ref.id);
             if (iss) setAuditTarget({ projectId: iss.project_id, issueId: iss.id });
@@ -187,7 +194,7 @@ export default function App() {
         } catch { /* 解析失败则仅停在审计页，不强制选中 */ }
       }
     },
-    [],
+    [context],
   );
 
   const refreshNotifUnread = useCallback(() => {
@@ -443,7 +450,7 @@ export default function App() {
       : health.stage === 'throttled' ? '单线程降速'
       : '流水线运行中'
     : '状态检测中';
-  const navBadge = (id: Page) => id === 'chat' ? badges.chat : id === 'audit' ? badges.audit : 0;
+  const navBadge = (id: Page) => id === 'chat' ? badges.chat : id === 'home' ? badges.audit : 0;
 
   return (
     <div className={'os-window' + (maximized ? ' maximized' : '')}>
@@ -492,13 +499,13 @@ export default function App() {
             return (
             <button
               key={n.id}
-              className={'rail-item' + (page === n.id ? ' active' : '')}
-              onClick={() => { setPage(n.id); sessionStorage.setItem('AutoForge:page', n.id); }}
+              className={'rail-item' + (activeNav === n.id ? ' active' : '')}
+              onClick={() => navigate(n.id)}
               title={n.name}
             >
               <span className="rail-ic">
                 <Icon name={n.ic} size={23} />
-                {badge > 0 && page !== n.id && <span className="rail-badge">{badge}</span>}
+                {badge > 0 && activeNav !== n.id && <span className="rail-badge">{badge}</span>}
               </span>
               <span className="rail-label">{n.name}</span>
             </button>
@@ -522,16 +529,8 @@ export default function App() {
             <span className="rail-label">{theme.mode === 'dark' ? '浅色模式' : '深色模式'}</span>
           </button>
           <button
-            className={'rail-item' + (page === 'trace' ? ' active' : '')}
-            onClick={() => { setPage('trace'); sessionStorage.setItem('AutoForge:page', 'trace'); }}
-            title="LLM 调用链路追踪"
-          >
-            <span className="rail-ic"><Icon name="log" size={23} /></span>
-            <span className="rail-label">链路追踪</span>
-          </button>
-          <button
             className={'rail-item' + (page === 'settings' ? ' active' : '')}
-            onClick={() => { setPage('settings'); sessionStorage.setItem('AutoForge:page', 'settings'); }}
+            onClick={() => navigate('settings')}
             title="设置"
           >
             <span className="rail-ic"><Icon name="settings" size={23} /></span>
@@ -551,16 +550,27 @@ export default function App() {
           </div>
         </div>
 
-        {page === 'home'     && <Dashboard onOpenInAudit={goToAudit} onOpenStage={goToAuditStage} />}
-        {page === 'chat'     && <ConversationsPage />}
-        {page === 'projects' && <ProjectsPage onOpenBlueprint={goToBlueprint} />}
-        {page === 'blueprint' && <BlueprintPage target={blueprintTarget} onTargetConsumed={() => setBlueprintTarget(null)} onOpenAudit={(projectId, issueId) => goToAudit({ projectId, issueId })} onOpenDelivery={(projectId, opts) => goToDelivery(projectId, opts)} />}
-        {page === 'delivery' && <DeliveryPage target={deliveryTarget} onTargetConsumed={() => setDeliveryTarget(null)} />}
-        {page === 'audit'    && <AuditPage target={auditTarget} onTargetConsumed={() => setAuditTarget(null)} openLedger={auditOpenLedger} onLedgerConsumed={() => setAuditOpenLedger(false)} stageTarget={auditStage} onStageConsumed={() => setAuditStage(null)} />}
-        {page === 'trace'    && <TracePage />}
-        {page === 'settings' && <SettingsPage theme={theme} onThemeChange={setTheme} />}
+        <div className="content lc-shell">
+          {page==='audit'&&<div className="lc-line lc-back"><button className="btn btn-ghost btn-sm" onClick={()=>navigate(returnPage)}><Icon name="chevLeft" size={14}/>返回{activeNav==='issues'?'需求':activeNav==='projects'?'项目':'工作台'}</button></div>}
+          {!['projects','settings','chat'].includes(context)&&<div className="content" style={{display:page==='audit'?'none':'flex'}}>
+            <Workspace active={page!=='audit'} view={context as WorkspaceView} scope={scope} select={setScope} navigate={navigate} open={goToAudit} stage={goToAuditStage}
+              directory={architecture=>showProject({projectId:architecture?scope:'',tab:architecture?'architecture':'info',query:''})}
+              chat={()=>navigate('chat')}>
+              <BlueprintPage target={blueprintTarget} initialId={scope} onSelect={setScope} onTargetConsumed={()=>setBlueprintTarget(null)}
+                onOpenAudit={(projectId,issueId)=>goToAudit({projectId,issueId})}
+                onOpenDelivery={id=>showProject({projectId:id,tab:'delivery',query:''})}/>
+            </Workspace>
+          </div>}
+          {projectDiscussion&&page==='chat'&&<div className="lc-line lc-back"><button className="btn btn-sm btn-ghost" onClick={()=>navigate('projects')}><Icon name="chevLeft" size={14}/>返回项目</button></div>}
+          {page==='chat'&&<div className="content" style={{flexDirection:'row'}}><ConversationsPage discussion={discussion} onConsumed={()=>setDiscussion(null)}/></div>}
+          {(context==='projects'||projectDiscussion)&&<div className="content" style={{display:page==='projects'?'flex':'none'}}><ProjectsPage location={location} move={loc=>{move(loc);setScope(loc.projectId)}} onOpenBlueprint={goToBlueprint}
+            discuss={d=>{navigate('chat');setProjectDiscussion(true);setDiscussion(d)}} audit={(projectId,issueId)=>goToAudit({projectId,issueId})}/></div>}
+          {page==='audit'&&<AuditPage discuss={d=>{navigate('chat');setDiscussion(d)}} target={auditTarget} onTargetConsumed={()=>setAuditTarget(null)} openLedger={auditOpenLedger} onLedgerConsumed={()=>setAuditOpenLedger(false)} stageTarget={auditStage} onStageConsumed={()=>setAuditStage(null)}/>}
+          {page==='settings'&&<SettingsPage theme={theme} onThemeChange={setTheme}/>}
+        </div>
+
       </div>
-      {showQuick && <QuickCapture autoVoice={quickAutoVoice} onClose={() => { setShowQuick(false); setQuickAutoVoice(false); }} />}
+      {showQuick && <QuickCapture initialId={scope} onTriage={id=>{setShowQuick(false);setQuickAutoVoice(false);setScope(id);navigate('triage')}} autoVoice={quickAutoVoice} onClose={() => { setShowQuick(false); setQuickAutoVoice(false); }} />}
       {showOperator && (
         <OperatorPanel
           onClose={() => setShowOperator(false)}

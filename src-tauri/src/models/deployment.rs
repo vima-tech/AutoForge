@@ -6,6 +6,7 @@ pub struct Deployment {
     pub project_id: String,
     pub change_request_id: Option<String>,
     pub target_env: String,
+    pub version: Option<String>,
     pub script: String,
     pub status: String,
     pub log: String,

@@ -303,7 +303,7 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
     try {
       const crId = await codeBlueprintDraft(draft.id);
       setView(v => v ? { ...v, draft: { ...v.draft, status: 'coding', cr_id: crId } } : v);
-      setApplyMsg('已进入编码开发，进度与代码审核请见「变更审核」。');
+      setApplyMsg('已进入编码开发，进度与代码审核请见「工作台」。');
       onChanged();
     } catch (e) { setErr(String(e)); }
     finally { setBusy(false); }
@@ -346,7 +346,7 @@ export default function BlueprintStudio({ project, draftId, isNew, onBack, onCha
             </button>
             <button className="btn btn-primary btn-sm" disabled={busy} onClick={doCode}
               title="直接把当前需求落为编码工单并开始实现（仅代码审核）">
-              <Icon name="zap" size={14} />{busy ? '处理中…' : '编码开发'}
+              <Icon name="zap" size={14} />{busy ? '处理中…' : '确认蓝图并开始编码（后续仅审代码）'}
             </button>
           </>
         )}

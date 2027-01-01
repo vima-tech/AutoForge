@@ -65,14 +65,14 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 // ── Submit Issue Modal ────────────────────────────────────────────────────────
-// Hosts the shared IntakePanel (手动提交 / GitHub / 代码扫描 / 批量导入) so the
+// Hosts the shared IntakePanel (手动提交 / 批量导入) so the
 // homepage entry stays consistent with the project-level「需求入口」in Audit.
-function SubmitIssueModal({ projects, onClose }: { projects: Project[]; onClose: () => void }) {
-  const [projectId, setProjectId] = useState(projects[0]?.id ?? '');
+export function SubmitIssueModal({ projects, initialId = '', onClose }: { projects: Project[]; initialId?: string; onClose: () => void }) {
+  const [projectId, setProjectId] = useState(initialId);
 
   return (
     <Modal
-      title="需求入口"
+      title="新建需求"
       icon="inbox"
       width={720}
       onClose={onClose}
@@ -87,8 +87,8 @@ function SubmitIssueModal({ projects, onClose }: { projects: Project[]; onClose:
     >
       <div style={{ height: 'min(640px, 74vh)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
         {projectId
-          ? <IntakePanel key={projectId} projectId={projectId} />
-          : <div className="empty" style={{ flex: 1 }}><Icon name="inbox" /><div>请先在「项目管理」添加项目</div></div>}
+          ? <IntakePanel key={projectId} projectId={projectId} tabOrder={['manual','bulk']} />
+          : <div className="empty" style={{ flex: 1 }}><Icon name="inbox" /><div>{projects.length ? '请先选择归属项目' : '请先在「项目」添加项目'}</div></div>}
       </div>
     </Modal>
   );
@@ -99,7 +99,7 @@ type StageCounts = {
   triage: number; pending_analysis: number; pending_review_1: number;
   executing: number; pending_review_2: number; merged: number;
 };
-// 每个环节带 stage（对应需求/CR 状态字段），用于点击节点时按"项目 + 环节"精确跳转到功能审计。
+// 每个环节带 stage（对应需求/CR 状态字段），用于点击节点时按"项目 + 环节"精确跳转到变更审核。
 const buildPipeline = (p: StageCounts) => [
   { ic: 'inbox', name: '需求入口',   cnt: p.triage,           stage: 'triage',           state: p.triage > 0 ? 'active' : 'done' },
   { ic: 'search', name: '需求分析',  cnt: p.pending_analysis, stage: 'pending_analysis', state: p.pending_analysis > 0 ? 'active' : 'done' },
@@ -115,7 +115,7 @@ const PIPE_CNT_COLOR: Record<string, string> = {
 // ── Dashboard ─────────────────────────────────────────────────────────────────
 export default function Dashboard({ onOpenInAudit, onOpenStage }: {
   onOpenInAudit: (target: { projectId: string; issueId: string }) => void;
-  // 点击完整流水线节点：按"项目 + 环节"跳到功能审计对应视图。
+  // 点击完整流水线节点：按"项目 + 环节"跳到变更审核对应视图。
   onOpenStage: (projectId: string, stage: string) => void;
 }) {
   const [stats, setStats] = useState<PipelineStats | null>(null);
@@ -276,7 +276,7 @@ export default function Dashboard({ onOpenInAudit, onOpenStage }: {
                   tabIndex={s.clickable ? 0 : undefined}
                   onClick={s.clickable ? s.onClick : undefined}
                   onKeyDown={s.clickable ? (e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); s.onClick?.(); } }) : undefined}
-                  title={s.clickable ? '点击前往功能审计处理待审项' : undefined}
+                  title={s.clickable ? '点击前往变更审核处理待审项' : undefined}
                   style={{
                     cursor: s.clickable ? 'pointer' : undefined,
                     borderColor: s.highlight ? 'var(--amber-border)' : undefined,
@@ -367,7 +367,7 @@ export default function Dashboard({ onOpenInAudit, onOpenStage }: {
               ? <div className="empty-compact" style={{ padding: '20px 18px' }}>暂无需求</div>
               : <div className="q-list">{queueIssues.map((q, i) => (
               <div className="q-row" key={q.id} onClick={() => onOpenInAudit({ projectId: q.project_id, issueId: q.id })}
-                style={{ cursor: 'pointer' }} title="在功能审计中查看">
+                style={{ cursor: 'pointer' }} title="在变更审核中查看">
                 <div className="q-pr">{i + 1}</div>
                 <div className="q-main">
                   <div className="q-title">
@@ -398,7 +398,7 @@ export default function Dashboard({ onOpenInAudit, onOpenStage }: {
             <div className="ops-sig">
               <div className="ops-chip" role="button" tabIndex={0}
                 onClick={() => triage[0] && onOpenInAudit({ projectId: triage[0].project_id, issueId: triage[0].id })}
-                title={triage.length ? '在功能审计 → 全量总账中整理' : '待整理池为空'}
+                title={triage.length ? '在变更审核 → 全量总账中整理' : '待整理池为空'}
                 style={{ cursor: triage.length ? 'pointer' : 'default' }}>
                 <Icon name="inbox" size={14} style={{ color: triage.length ? 'var(--ember)' : 'var(--text-faint)' }} />
                 <span>待整理</span>

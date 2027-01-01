@@ -41,12 +41,20 @@ function IResultBanner({ ok, children }: { ok?: boolean; children: React.ReactNo
 
 // ── ProjectManualTab ──────────────────────────────────────────────────────────
 
+const emptyManual = { title: '', description: '', category: 'Feature', severity: 'medium', repro_steps: '', environment: '', expected: '', actual: '' };
+const manualDrafts = new Map<string, {form:typeof emptyManual; files:File[]}>();
+const bulkDrafts = new Map<string, {format: "text"|"csv"|"json"; content:string}>();
+
 function ProjectManualTab({ projectId }: { projectId: string }) {
-  const [form, setForm] = useState({ title: '', description: '', category: 'Feature', severity: 'medium', repro_steps: '', environment: '', expected: '', actual: '' });
+  const [form, setForm] = useState(() => manualDrafts.get(projectId)?.form ?? emptyManual);
   const [submitting, setSubmitting] = useState(false);
   const [okTitle, setOkTitle] = useState('');
   const [err, setErr] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
+  const [files, setFiles] = useState<File[]>(() => manualDrafts.get(projectId)?.files ?? []);
+  useEffect(() => {
+    if (form === emptyManual && !files.length) manualDrafts.delete(projectId);
+    else manualDrafts.set(projectId, {form,files});
+  }, [projectId,form,files]);
   const isBug = form.category === 'Bug';
 
   const submit = async () => {
@@ -64,8 +72,11 @@ function ProjectManualTab({ projectId }: { projectId: string }) {
         catch (e) { console.warn('附件上传失败', f.name, e); }
       }
       setOkTitle(form.title.trim());
-      setForm({ title: '', description: '', category: 'Feature', severity: 'medium', repro_steps: '', environment: '', expected: '', actual: '' });
-      setFiles([]);
+      if (manualDrafts.get(projectId)?.form === form && manualDrafts.get(projectId)?.files === files) {
+        manualDrafts.delete(projectId);
+        setForm(emptyManual);
+        setFiles([]);
+      }
     } catch (e) { setErr(String(e)); }
     finally { setSubmitting(false); }
   };
@@ -297,8 +308,12 @@ function fileToBase64(file: File): Promise<string> {
 
 function ProjectBulkTab({ projectId }: { projectId: string }) {
   const [mode, setMode]       = useState<'paste' | 'file'>('paste');
-  const [format, setFormat]   = useState<'text' | 'csv' | 'json'>('text');
-  const [content, setContent] = useState('');
+  const [format, setFormat]   = useState<'text' | 'csv' | 'json'>(() => bulkDrafts.get(projectId)?.format ?? 'text');
+  const [content, setContent] = useState(() => bulkDrafts.get(projectId)?.content ?? '');
+  useEffect(() => {
+    if (content) bulkDrafts.set(projectId, {content,format});
+    else bulkDrafts.delete(projectId);
+  }, [projectId,content,format]);
   const [importing, setImporting] = useState(false);
   const [result, setResult]   = useState<BulkResult | null>(null);
   const [importErr, setImportErr] = useState('');
@@ -313,7 +328,14 @@ function ProjectBulkTab({ projectId }: { projectId: string }) {
   const doImport = async () => {
     if (!content.trim()) return;
     setImporting(true); setResult(null); setImportErr('');
-    try { setResult(await bulkImportIssues(projectId, format, content)); }
+    try {
+      const result = await bulkImportIssues(projectId, format, content);
+      setResult(result);
+      if (result.imported > 0 && !result.errors.length && !result.skipped && bulkDrafts.get(projectId)?.content === content) {
+        bulkDrafts.delete(projectId);
+        setContent('');
+      }
+    }
     catch (e) { setImportErr(String(e)); }
     finally { setImporting(false); }
   };
@@ -547,15 +569,9 @@ const INTAKE_SUB_TABS: { id: IntakeSubTab; label: string; ic: string }[] = [
 ];
 
 export default function IntakePanel({ projectId, tabOrder }: { projectId: string; tabOrder?: IntakeSubTab[] }) {
-  // 各页面可自定义 tab 顺序；缺省走 INTAKE_SUB_TABS 原序。未知 id 忽略，缺失的 tab 补齐到末尾。
-  const tabs = React.useMemo(() => {
-    if (!tabOrder || tabOrder.length === 0) return INTAKE_SUB_TABS;
-    const byId = new Map(INTAKE_SUB_TABS.map(t => [t.id, t]));
-    const ordered = tabOrder.map(id => byId.get(id)).filter(Boolean) as typeof INTAKE_SUB_TABS;
-    const rest = INTAKE_SUB_TABS.filter(t => !tabOrder.includes(t.id));
-    return [...ordered, ...rest];
-  }, [tabOrder]);
-
+  const tabs = tabOrder?.length
+    ? tabOrder.map(id => INTAKE_SUB_TABS.find(t => t.id === id)!)
+    : INTAKE_SUB_TABS;
   const [subTab, setSubTab] = useState<IntakeSubTab>(tabs[0].id);
   const [cfg, setCfg]       = useState<IntakeConfig | null>(null);
   const [loading, setLoading] = useState(true);
@@ -586,7 +602,7 @@ export default function IntakePanel({ projectId, tabOrder }: { projectId: string
       {/* content */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px' }}>
         {/* Manual submit only needs the project id, so it renders regardless of intake-config load. */}
-        {subTab === 'manual' && <ProjectManualTab projectId={projectId} />}
+        {subTab === 'manual' && <ProjectManualTab key={projectId} projectId={projectId} />}
         {subTab !== 'manual' && loadErr && <IResultBanner ok={false}>{loadErr}</IResultBanner>}
         {subTab !== 'manual' && (loading ? (
           <div style={{ color: 'var(--text-3)', fontSize: 'var(--text-control)' }}>加载中…</div>
@@ -594,7 +610,7 @@ export default function IntakePanel({ projectId, tabOrder }: { projectId: string
           <>
             {subTab === 'github'  && <ProjectGithubTab projectId={projectId} cfg={cfg} onCfgChange={setCfg} />}
             {subTab === 'webhook' && <ProjectWebhookTab projectId={projectId} cfg={cfg} />}
-            {subTab === 'bulk'    && <ProjectBulkTab projectId={projectId} />}
+            {subTab === 'bulk'    && <ProjectBulkTab key={projectId} projectId={projectId} />}
           </>
         ) : null)}
       </div>

@@ -1,14 +1,16 @@
+import type { Discussion } from '../components/ProjectKnowledge';
+import { ServerInventory, envName } from '../components/DeliveryInventory';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Icon from '../components/Icon';
 import { ConfirmDialog } from '../components/Modal';
 import Select from '../components/Select';
 import Toast, { type ToastData } from '../components/Toast';
 import {
-  listActiveProjects, listPrototypePrompts, generatePrototypePrompt, deletePrototypePrompt, updatePrototypePrompt,
+  type DeliveryServer, type ReleaseRecord, listPrototypePrompts, generatePrototypePrompt, deletePrototypePrompt, updatePrototypePrompt,
   listBlueprintDrafts, type BlueprintDraftSummary,
   openUrl, launchOpenDesign,
   listSecurityAudits, listDeployments, generateDeployScript, confirmDeploy, updateDeployScript, deleteDeployment,
-  runProactiveScan, listTestSessions, getWidgetSnippet, getWebhookStatus,
+  runProactiveScan, listTestSessions, listIssuesPage, type IssuePage, getWidgetSnippet, getWebhookStatus,
   listDeliveryArtifacts, importDeliveryArtifact, deleteDeliveryArtifact, revealDeliveryArtifact, renameDeliveryArtifact,
   type Project, type PrototypePrompt, type SecurityAudit, type Deployment, type TestSession,
   type DeliveryArtifact, type WebhookStatus,
@@ -125,7 +127,7 @@ function ts(s: string | null): string {
   return s.replace('T', ' ').slice(0, 19);
 }
 
-type StageId = 'design' | 'release' | 'operate' | 'archive';
+export type StageId = 'summary' | 'servers' | 'design' | 'release' | 'operate' | 'archive';
 
 function ConfirmModal({ msg, onOk, onCancel }: { msg: string; onOk: () => void; onCancel: () => void }) {
   return (
@@ -140,17 +142,18 @@ function ConfirmModal({ msg, onOk, onCancel }: { msg: string; onOk: () => void; 
   );
 }
 
-export default function Delivery({ target, onTargetConsumed }: {
-  target?: { projectId: string; stage?: string; draftId?: string } | null;
-  onTargetConsumed?: () => void;
-} = {}) {
-  const [projects, setProjects] = useState<Project[]>([]);
-  // P4 深链携带的草稿 id：设计阶段据此在文档源里带出该稿 PRD 并默认勾选。
-  // 现为「必选」：原型提示词必须对应一个孵化台需求，未选则不能生成。
-  const [designDraftId, setDesignDraftId] = useState<string | undefined>(undefined);
+export default function Delivery({project,initialStage,draftId,servers=[],records=[],refresh,configure,audit,discuss}: {
+  audit?:(id:string)=>void; discuss?:(d:Discussion)=>void;
+  project:Project; initialStage:StageId; draftId?:string;
+  servers?:DeliveryServer[];records?:ReleaseRecord[];refresh?:()=>void;configure?:()=>void;
+}) {
+  const projectId=project.id;
+  const [designDraftId,setDesignDraftId]=useState(draftId);
+  const [version,setVersion]=useState('');
+  const [confirming,setConfirming]=useState<Deployment|null>(null);
   // 当前项目的孵化台需求列表，供设计阶段的「孵化台需求」选择器使用。
   const [drafts, setDrafts] = useState<BlueprintDraftSummary[]>([]);
-  const [projectId, setProjectId] = useState('');
+
   const [prototypes, setPrototypes] = useState<PrototypePrompt[]>([]);
   const [audits, setAudits] = useState<SecurityAudit[]>([]);
   const [deploys, setDeploys] = useState<Deployment[]>([]);
@@ -160,7 +163,7 @@ export default function Delivery({ target, onTargetConsumed }: {
   const [busy, setBusy] = useState('');
   const [toast, setToast] = useState<ToastData | null>(null);
   const showError = useCallback((msg: string) => setToast({ msg, tone: 'error' }), []);
-  const [stage, setStage] = useState<StageId>('design');
+  const [stage, setStage] = useState<StageId>(initialStage);
   const [openDeploy, setOpenDeploy] = useState<string>('');
   const [snippet, setSnippet] = useState('');
 
@@ -174,62 +177,53 @@ export default function Delivery({ target, onTargetConsumed }: {
   const [webhook, setWebhook] = useState<WebhookStatus | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    listActiveProjects()
-      .then(ps => {
-        setProjects(ps);
-        if (ps.length && !projectId) setProjectId(ps[0].id);
-      })
-      .catch(() => setProjects([]));
-    // Webhook 是全局服务（非按项目），用于判断反馈 Widget 嵌入脚本是否可达。
-    getWebhookStatus().then(setWebhook).catch(() => setWebhook(null));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const load = useCallback(async (pid: string) => {
-    if (!pid) return;
-    try {
-      const [pp, sa, dp, tsx, ar] = await Promise.all([
-        // 从孵化台跳入(有 designDraftId)则只列该大需求的原型；否则列项目全部。
-        listPrototypePrompts(pid, designDraftId).catch(() => []),
-        listSecurityAudits(pid).catch(() => []),
-        listDeployments(pid).catch(() => []),
-        listTestSessions(pid).catch(() => []),
-        listDeliveryArtifacts(pid).catch(() => []),
-      ]);
-      setPrototypes(pp);
-      setAudits(sa);
-      setDeploys(dp);
-      setScans(tsx.filter(s => s.session_type === 'proactive'));
-      setArtifacts(ar);
-    } catch (e) { showError(String(e)); }
-  }, [showError, designDraftId]);
-
-  // The widget snippet is deterministic (derived from projectId + webhook config),
-  // so auto-generate it on project change / mount instead of keeping it in ephemeral
-  // state — otherwise a full page refresh would wipe it and force a manual re-click.
-  useEffect(() => {
-    load(projectId);
-    if (projectId) getWidgetSnippet(projectId).then(setSnippet).catch(() => setSnippet(''));
-    else setSnippet('');
-  }, [projectId, load]);
+  const [feedback,setFeedback]=useState<IssuePage>({items:[],total:0});
+  const [offset,setOffset]=useState(0);
+  const request=useRef(0);
+  const load = useCallback(async (pid:string) => {
+    const id=++request.current;
+    if(!pid)return;
+    try{
+      if(stage==='design'){
+        const data=await listPrototypePrompts(pid,designDraftId);
+        if(id===request.current)setPrototypes(data);
+      } else if(stage==='operate'){
+        const [sessions,issues]=await Promise.all([listTestSessions(pid),listIssuesPage(pid,'all','',20,offset,false,false,'widget')]);
+        if(id!==request.current)return;
+        setScans(sessions.filter(s=>s.session_type==='proactive'));
+        setFeedback(issues);
+      } else if(stage==='release'){
+        const [sa,dp]=await Promise.all([listSecurityAudits(pid),listDeployments(pid)]);
+        if(id!==request.current)return;
+        setAudits(sa);setDeploys(dp);
+      } else if(stage==='archive'||stage==='summary'){
+        const data=await listDeliveryArtifacts(pid);
+        if(id===request.current)setArtifacts(data);
+        if(stage==='summary'){
+          const sessions=await listTestSessions(pid);
+          if(id===request.current)setScans(sessions.filter(s=>s.session_type==='proactive'));
+        }
+      }
+    }catch(e){if(id===request.current)showError(String(e))}
+  },[showError,stage,designDraftId,offset]);
+  useEffect(()=>{
+    void load(projectId);
+    return ()=>{request.current++};
+  },[projectId,load]);
+  useEffect(()=>{
+    if(stage!=='operate')return;
+    let alive=true;
+    getWebhookStatus().then(s=>{if(alive)setWebhook(s)}).catch(()=>{if(alive)setWebhook(null)});
+    getWidgetSnippet(projectId).then(s=>{if(alive)setSnippet(s)}).catch(()=>{if(alive)setSnippet('')});
+    return ()=>{alive=false};
+  },[projectId,stage]);
 
   const run = async (key: string, fn: () => Promise<unknown>) => {
     setBusy(key);
-    try { await fn(); await load(projectId); }
+    try { await fn(); await load(projectId); refresh?.(); }
     catch (e) { showError(String(e)); }
     finally { setBusy(''); }
   };
-
-  // P4 深链消费：孵化台「去原型设计」跳入时预选项目 + 切设计阶段 + 记 draftId（预选 PRD）。
-  useEffect(() => {
-    if (!target) return;
-    setProjectId(target.projectId);
-    if (target.stage) setStage(target.stage as StageId);
-    setDesignDraftId(target.draftId);
-    onTargetConsumed?.();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [target]);
 
   // 设计阶段：加载本项目的孵化台需求列表（选择器数据源）。
   // 当前选择若已不在列表中（切项目/需求被删）则回落第一条；深链带入的 draftId 优先保留。
@@ -311,83 +305,50 @@ export default function Delivery({ target, onTargetConsumed }: {
     } catch (x) { showError(String(x)); }
   };
 
-  const activeProject = projects.find(p => p.id === projectId) ?? null;
+  const activeProject = project;
   const checkCount = countConfiguredChecks(activeProject?.config_yaml ?? null);
   const deployConfigured = hasDeployConfig(activeProject?.config_yaml ?? null);
   const webhookReachable = webhook?.running === true;
 
   const totalArtSize = artifacts.reduce((sum, a) => sum + a.size_bytes, 0);
-  const OVERVIEW: { id: StageId; label: string; ic: string; color: string; count: number; delta: string }[] = [
-    { id: 'design',  label: '设计提示词', ic: 'palette',     color: 'var(--violet)', count: prototypes.length, delta: prototypes[0] ? `最新 ${prototypes[0].tool_target}` : '尚未生成' },
-    { id: 'release', label: '部署记录',   ic: 'cloudUpload', color: 'var(--blue)',   count: deploys.length,    delta: deploys[0] ? `最新 ${DEPLOY_LABEL[deploys[0].status] ?? deploys[0].status}` : (audits[0] ? `安全 ${AUDIT_LABEL[audits[0].status] ?? audits[0].status}` : '尚未发布') },
-    { id: 'operate', label: '巡检记录',   ic: 'flask',       color: 'var(--ember)',  count: scans.length,      delta: scans[0] ? `最新 ${SCAN_LABEL[scans[0].status] ?? scans[0].status}` : '尚未巡检' },
-    { id: 'archive', label: '交付产物',   ic: 'package',     color: 'var(--green)',  count: artifacts.length,  delta: artifacts.length ? fmtSize(totalArtSize) : '暂无产物' },
-  ];
-
+  function linkedIssues(scan:TestSession):string[]{
+    try{const ids=JSON.parse(scan.issues_created);return Array.isArray(ids)?ids.filter(id=>typeof id==='string'):[]}
+    catch{return []}
+  }
+  const envRecords=records.filter(r=>r.target_env===targetEnv);
+  const success=envRecords.filter(r=>r.status==='deployed').sort((a,b)=>(b.completed_at||'').localeCompare(a.completed_at||''))[0];
+  const latest=envRecords[0];
+  const targetDeploys=deploys.filter(d=>d.target_env===targetEnv);
+  const environments=[...ENV_OPTS];
+  for(const d of [...deploys,...records]) if(!environments.some(e=>e.value===d.target_env)) environments.push({value:d.target_env,label:d.target_env});
   return (
-    <div className="content">
-      <div className="audit-top">
-        <div className="eyebrow" style={{ fontSize: 'var(--text-heading)' }}>
-          <span className="en">DELIVERY</span><span className="cn">· 交付流水线</span>
+    <div className="lc-scroll scroll">
+      <div className="lc-page lc-stack">
+        <div className="lc-line">
+          {stage!=='design'&&<div className="seg">
+            {([['summary','交付档案'],['servers','环境与服务器'],['release','安全与部署'],['operate','巡检与反馈'],['archive','交付产物']] as const).map(([id,label])=>
+              <button key={id} className={stage===id?'on':''} onClick={()=>setStage(id)}>{label}</button>)}
+          </div>}
+          {discuss&&stage!=='design'&&<button className="btn btn-sm" onClick={()=>discuss({projectId,source:project.name+' · 交付与运维',
+            prompt:'请核对 '+project.name+' 的交付问题。'+((stage==='summary'||stage==='release')?'环境 '+envName(targetEnv)+'，最近成功版本 '+(success?.version||'未知')+'，最近尝试 '+(latest?.version||'未知')+' '+(latest?DEPLOY_LABEL[latest.status]:'暂无记录')+'。':'')+'请列出待核实的原因与验证步骤。'})}>讨论交付问题</button>}
+          <button className="btn btn-sm" onClick={()=>{void load(projectId);refresh?.()}}><Icon name="refresh" size={14}/>刷新</button>
         </div>
-        <button className="btn btn-sm" style={{ marginLeft: 'auto' }} onClick={() => load(projectId)}><Icon name="refresh" size={15} />刷新</button>
-      </div>
-
-      {/* 左右结构：左侧项目列表 + 右侧交付内容 */}
-      <div className="set-wrap">
-
-        {/* 左：在产项目列表 */}
-        <div className="set-nav scroll" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {projects.length === 0
-            ? <div style={{ padding: '24px 12px', textAlign: 'center', fontSize: 'var(--text-label)', color: 'var(--text-3)' }}>暂无在产项目</div>
-            : projects.map(p => {
-                const active = projectId === p.id;
-                return (
-                  <div key={p.id} className={'set-nav-item' + (active ? ' active' : '')} onClick={() => setProjectId(p.id)}
-                    style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 3, padding: '9px 12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%' }}>
-                      <div style={{ width: 26, height: 26, borderRadius: 7, background: active ? 'var(--ember)' : 'var(--bg-3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 'var(--text-label)', fontWeight: 800, color: active ? 'var(--on-ember)' : 'var(--text-3)', flexShrink: 0, fontFamily: 'var(--font-display)' }}>
-                        {p.name[0]}
-                      </div>
-                      <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontSize: 'var(--text-body)', fontWeight: 600 }}>{p.name}</span>
-                    </div>
-                    <div style={{ paddingLeft: 34, fontSize: 'var(--text-caption)', color: active ? 'var(--ember-text)' : 'var(--text-3)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', width: '100%' }}>
-                      {p.description || p.slug}
-                    </div>
-                  </div>
-                );
-              })}
-        </div>
-
-        {/* 右：交付内容 */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minWidth: 0 }}>
-        <div className="scroll" style={{ flex: 1, minWidth: 0, overflow: 'auto', background: 'var(--bg)' }}>
-        <div className="delivery-inner rise">
-        {!projectId && <div className="empty-compact" style={{ padding: '24px 18px' }}>请从左侧选择一个在产项目</div>}
-
-        {projectId && <>
-          {/* 概览即导航：四个交付阶段的实时统计卡同时作为阶段切换器，点击切换当前阶段 */}
-          <div className="stat-grid" style={{ marginBottom: 0 }}>
-            {OVERVIEW.map(o => {
-              const on = stage === o.id;
-              return (
-                <button key={o.id} className="stat" onClick={() => setStage(o.id)} aria-pressed={on}
-                  style={{ textAlign: 'left', cursor: 'pointer', transition: 'border-color .12s, background .12s, box-shadow .12s',
-                    border: on ? '1px solid var(--ember)' : '1px solid var(--border)',
-                    background: on ? 'var(--ember-tint)' : 'var(--bg-2)',
-                    boxShadow: on ? '0 0 0 3px var(--ember-tint)' : 'none' }}>
-                  <div className="stat-ic" style={{ background: `color-mix(in oklab, ${o.color} 16%, transparent)`, color: o.color }}><Icon name={o.ic} size={18} /></div>
-                  <div className="stat-main">
-                    <div className="stat-label">{o.label}</div>
-                    <div className="stat-val">{o.count}</div>
-                  </div>
-                  <div className="stat-delta">{o.delta}</div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="del-stage">
+        {(stage==='summary'||stage==='release')&&<div className="lc-line">
+          <Select value={targetEnv} onChange={env=>{setTargetEnv(env);setVersion('');setEditDeploy(null);setOpenDeploy('')}} options={environments}/>
+          <small>最近成功版本 · {success?.version||'未知'}　{ts(success?.completed_at??null)}</small>
+        </div>}
+        {stage==='summary'&&<section className="panel">
+          <div className="panel-head"><strong>{project.name} · {envName(targetEnv)}</strong>
+            {latest&&<span className={'chip '+DEPLOY_CHIP[latest.status]}>{DEPLOY_LABEL[latest.status]}</span>}</div>
+          <button className="lc-row" onClick={()=>setStage('release')}><Icon name="cloudUpload"/><span>最近部署尝试<small>
+            {latest?[latest.version||'版本未知',DEPLOY_LABEL[latest.status],ts(latest.confirmed_at)].join(' · '):'暂无部署记录'}　查看脚本与记录</small></span></button>
+          <button className="lc-row" onClick={()=>setStage('servers')}><Icon name="cpu"/><span>项目服务器 · {servers.length}<small>{Array.from(new Set(servers.map(s=>s.owner))).join('、')||'未登记维护团队'}</small></span></button>
+          <button className="lc-row" onClick={()=>setStage('operate')}><Icon name="flask"/><span>项目巡检与反馈<small>{scans.length?SCAN_LABEL[scans[0].status]:'尚未巡检'} · 项目检查不代表线上健康状态</small></span></button>
+          <button className="lc-row" onClick={()=>setStage('archive')}><Icon name="package"/><span>项目交付产物 · {artifacts.length}<small>{fmtSize(totalArtSize)}</small></span></button>
+          <button className="lc-row" onClick={configure}><Icon name="sliders"/>运行配置</button>
+        </section>}
+        {stage==='servers'&&<ServerInventory project={project} servers={servers} refresh={()=>refresh?.()}/>}
+        <div className="lc-stack">
           {/* 设计原型 */}
           {stage === 'design' && (
           <div className="panel">
@@ -485,27 +446,27 @@ export default function Delivery({ target, onTargetConsumed }: {
               <div className="panel-title">
                 <Icon name="cloudUpload" size={17} style={{ color: 'var(--blue)' }} />部署上线
                 {!deployConfigured && (
-                  <InfoHint variant="warn" text="项目未配置 deploy / preview 命令，生成的脚本只是通用 git 拉取骨架。建议在「项目管理 → 运行配置」补充 preview.build / preview.start 或 deploy.command，脚本才会贴合真实部署流程。" />
+                  <InfoHint variant="warn" text="项目未配置 deploy / preview 命令，生成的脚本只是通用 git 拉取骨架。建议在「项目 → 项目配置 → 运行配置」补充 preview.build / preview.start 或 deploy.command，脚本才会贴合真实部署流程。" />
                 )}
               </div>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <div style={{ minWidth: 130 }}>
-                  <Select className="sm" value={targetEnv} onChange={setTargetEnv} options={ENV_OPTS} />
+                  <label className="field"><input aria-label="版本标记" placeholder="版本或提交号" value={version} onChange={e=>setVersion(e.target.value)}/></label>
                 </div>
-                <button className="btn btn-primary btn-sm" disabled={busy === 'deploy'}
-                  onClick={() => run('deploy', () => generateDeployScript(projectId, targetEnv))}>
+                <button className="btn btn-primary btn-sm" disabled={!!busy || project.status!=='active'}
+                  onClick={() => run('deploy', () => generateDeployScript(projectId, targetEnv, version.trim()))}>
                   <Icon name="package" size={14} />{busy === 'deploy' ? '生成中…' : '生成部署脚本'}
                 </button>
               </div>
             </div>
-            {deploys.length === 0
+            {targetDeploys.length === 0
               ? <div className="empty-compact" style={{ padding: '18px' }}>暂无部署记录</div>
-              : deploys.map(d => (
+              : targetDeploys.map(d => (
                 <div key={d.id} style={{ padding: '11px 16px', borderTop: '1px solid var(--border)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                       <span className={'chip ' + (DEPLOY_CHIP[d.status] || '')}>{DEPLOY_LABEL[d.status] ?? d.status.replace(/_/g, ' ')}</span>
-                      <span className="chip">{d.target_env}</span>
+                      <span className="chip">{envName(d.target_env)} · {d.version||"版本未知"}</span>
                       <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', color: 'var(--text-faint)' }}>{ts(d.created_at)}</span>
                     </div>
                     <div style={{ display: 'flex', gap: 6 }}>
@@ -528,8 +489,8 @@ export default function Delivery({ target, onTargetConsumed }: {
                         </button>
                       )}
                       {d.status === 'pending_confirm' && (
-                        <button className="btn btn-accent btn-sm" disabled={busy === 'confirm' + d.id}
-                          onClick={() => run('confirm' + d.id, () => confirmDeploy(d.id))}>
+                        <button className="btn btn-accent btn-sm" disabled={!!busy || !!editDeploy || project.status!=='active'}
+                          onClick={() => setConfirming(d)}>
                           <Icon name="play" size={13} />{busy === 'confirm' + d.id ? '部署中…' : '确认部署'}
                         </button>
                       )}
@@ -569,13 +530,13 @@ export default function Delivery({ target, onTargetConsumed }: {
               <div className="panel-title">
                 <Icon name="flask" size={17} style={{ color: 'var(--ember)' }} />主动巡检
                 {checkCount === 0
-                  ? <InfoHint variant="warn" text="项目未配置任何检查命令，点击巡检会直接跳过、不会产生有意义的结果。请在「项目管理 → 运行配置」的 test.unit / test.integration / quality.lint / quality.typing / quality.security 中至少填一条命令。" />
+                  ? <InfoHint variant="warn" text="项目未配置任何检查命令，点击巡检会直接跳过、不会产生有意义的结果。请在「项目 → 项目配置 → 运行配置」的 test.unit / test.integration / quality.lint / quality.typing / quality.security 中至少填一条命令。" />
                   : <InfoHint variant="ok" text={`已配置 ${checkCount} 项检查命令，巡检会在主仓库依次执行，失败项自动建为需求重进流水线。`} />}
               </div>
               <button className="btn btn-sm" disabled={busy === 'scan'}
                 onClick={() => {
                   if (checkCount === 0) {
-                    setToast({ msg: '项目未配置任何检查命令，无需巡检。请先在「项目管理 → 运行配置」的 test / quality 中至少填写一条检查命令。', tone: 'info' });
+                    setToast({ msg: '项目未配置任何检查命令，无需巡检。请先在「项目 → 项目配置 → 运行配置」的 test / quality 中至少填写一条检查命令。', tone: 'info' });
                     return;
                   }
                   run('scan', () => runProactiveScan(projectId));
@@ -592,11 +553,22 @@ export default function Delivery({ target, onTargetConsumed }: {
                     <span className="chip">{s.trigger}</span>
                     <span style={{ fontSize: 'var(--text-control)', color: 'var(--text-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.summary}</span>
                   </div>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 'var(--text-caption)', color: 'var(--text-faint)' }}>{ts(s.completed_at || s.started_at)}</span>
+                  {audit&&linkedIssues(s).map(id=><button className="btn btn-sm" key={id} onClick={()=>audit(id)}>原单 {id.slice(0,8)}</button>)}
+                  <small>{ts(s.completed_at || s.started_at)}</small>
                 </div>
               ))}
           </div>
 
+          <section className="panel">
+            <div className="panel-head"><strong>用户反馈 · {feedback.total}</strong><small>反馈已登记为需求，打开原单核对或整理</small></div>
+            {feedback.items.map(i=><button key={i.id} className="lc-row" onClick={()=>audit?.(i.id)}>
+              <Icon name="chat"/><span>{i.title}<small>{i.id.slice(0,8)} · {ts(i.created_at)}</small></span>{i.status==='triage'?'待整理':'查看原单'}
+            </button>)}
+            {feedback.total>20&&<div className="lc-line lc-pad">
+              <button className="btn btn-sm" disabled={!offset} onClick={()=>setOffset(offset-20)}>上一页</button>
+              <button className="btn btn-sm" disabled={offset+20>=feedback.total} onClick={()=>setOffset(offset+20)}>下一页</button>
+            </div>}
+          </section>
           <div className="panel">
             <div className="panel-head">
               <div className="panel-title">
@@ -674,11 +646,13 @@ export default function Delivery({ target, onTargetConsumed }: {
           </div>
           )}
           </div>
-        </>}
-        </div>
-        </div>
-        </div>
       </div>
+      {confirming&&<ConfirmDialog title="确认执行部署脚本" message={<div className="lc-stack">
+        <strong>{project.name} · {envName(confirming.target_env)} · {confirming.version||'版本未填写'}</strong>
+        <small>以下脚本将在项目目录执行。版本仅作登记，实际发布内容以脚本为准。</small>
+        <small>版本和环境用于登记。实际部署目标与版本取决于下方脚本，请核对后执行。</small>
+        <pre className="lc-pre scroll">{confirming.script}</pre></div>} confirmLabel="确认部署" danger
+        onCancel={()=>setConfirming(null)} onConfirm={()=>{const id=confirming.id;setConfirming(null);void run('confirm'+id,()=>confirmDeploy(id,confirming.script))}}/>}
       {confirmDelArt && (
         <ConfirmModal
           msg={`确认删除交付产物「${confirmDelArt.original_name}」？此操作会同时删除磁盘文件，且不可恢复。`}

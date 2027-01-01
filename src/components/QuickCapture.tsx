@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Icon from './Icon';
 import Modal from './Modal';
 import Select from './Select';
-import { listProjects, submitIssue, importIssueAttachment, type Project } from '../services';
+import { listActiveProjects, submitIssue, importIssueAttachment, type Project } from '../services';
 import { RealtimeAsr } from '../lib/realtimeAsr';
 import { registerVoiceSurface } from '../lib/voiceInput';
 import MeetingUpload from './MeetingUpload';
@@ -12,7 +12,8 @@ import AttachmentBar, { fileToUpload } from './AttachmentBar';
  * 全局速录：随手把一个念头零结构地丢进「待整理池」（status=triage，不自动分析）。
  * 这是传送带的「扔念头」入口——只一个文本框，回车即入池，结构化交给 triage Agent。
  */
-export default function QuickCapture({ onClose, autoVoice }: { onClose: () => void; autoVoice?: boolean }) {
+const unsent = new Map<string,{text:string;files:File[]}>();
+export default function QuickCapture({ onClose, autoVoice, initialId, onTriage }: { onClose: () => void; autoVoice?: boolean; initialId:string; onTriage:(id:string)=>void }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState('');
   const [text, setText] = useState('');
@@ -31,14 +32,19 @@ export default function QuickCapture({ onClose, autoVoice }: { onClose: () => vo
   const partialRef = useRef('');
 
   useEffect(() => {
-    listProjects().then(ps => {
+    listActiveProjects().then(ps => {
       setProjects(ps);
-      const active = ps.find(p => p.status === 'active') ?? ps[0];
-      if (active) setProjectId(active.id);
+      const active = ps.find(p=>p.id===initialId)??ps.find(p => p.status === 'active') ?? ps[0];
+      if (active) {setProjectId(active.id);const draft=unsent.get(active.id);if(draft){setText(draft.text);setFiles(draft.files)}}
     }).catch(e => setErr(String(e)));
     setTimeout(() => taRef.current?.focus(), 50);
     return () => { void rtRef.current?.stop(); };
   }, []);
+
+  useEffect(()=>{
+    if(!projectId)return;
+    if(text||files.length)unsent.set(projectId,{text,files});else unsent.delete(projectId);
+  },[projectId,text,files]);
 
   // 实时语音（阿里 DashScope 流式）：边说边把结果写进文本框。
   const startRealtime = async () => {
@@ -90,7 +96,7 @@ export default function QuickCapture({ onClose, autoVoice }: { onClose: () => vo
   const submit = async () => {
     // 录音进行中点速录：先停掉实时识别（落定最后一句），再入池。
     if (streaming || rtRef.current) await stopRealtime();
-    if (!text.trim()) return;
+    if (busy||!text.trim()) return;
     if (!projectId) { setErr('请先选择归属项目'); return; }
     setBusy(true); setErr('');
     try {
@@ -109,7 +115,6 @@ export default function QuickCapture({ onClose, autoVoice }: { onClose: () => vo
       }
       setOk(true); setText(''); setFiles([]);
       setTimeout(() => taRef.current?.focus(), 30);
-      setTimeout(() => setOk(false), 1800);
     } catch (e) { setErr(String(e)); }
     finally { setBusy(false); }
   };
@@ -137,13 +142,11 @@ export default function QuickCapture({ onClose, autoVoice }: { onClose: () => vo
         footer={
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%' }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <Select value={projectId} onChange={setProjectId}
+              <Select value={projectId} onChange={id=>{if(streaming||connecting||busy)return;setProjectId(id);setOk(false);setErr('');const draft=unsent.get(id);setText(draft?.text||'');setFiles(draft?.files||[])}}
                 options={projects.map(p => ({ value: p.id, label: p.name }))} placeholder="归属项目" />
             </div>
             {ok && (
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 'var(--text-label)', color: 'var(--green-text)', fontFamily: 'var(--font-mono)' }}>
-                <Icon name="check" size={13} />已入池
-              </span>
+              <button className="btn btn-sm" onClick={()=>onTriage(projectId)}>查看待整理</button>
             )}
             <button className="btn btn-primary" onClick={submit} disabled={busy || !text.trim()}>
               <Icon name="send" size={14} />{busy ? '入池中…' : '速录'}
@@ -153,7 +156,7 @@ export default function QuickCapture({ onClose, autoVoice }: { onClose: () => vo
       >
         <div className="field" style={{ marginBottom: 10 }}>
           <textarea
-            ref={taRef} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey}
+            ref={taRef} disabled={busy} value={text} onChange={e => setText(e.target.value)} onKeyDown={onKey}
             rows={4} placeholder="把脑子里冒出来的东西吐进来，多碎都行…（Enter 提交，Shift+Enter 换行）"
           />
         </div>

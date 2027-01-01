@@ -395,15 +395,7 @@ pub async fn get_badge_counts(state: &AppState) -> Result<BadgeCounts, String> {
     .await
     .map_err(|e| e.to_string())?;
 
-    // 功能审计页统一管理两个审核节点：需求审核（issues.pending_issue_review）+ 代码审核（change_requests.pending_code_review）
-    let (audit_pending,): (i64,) = sqlx::query_as(
-        "SELECT
-           (SELECT COUNT(*) FROM change_requests WHERE status='pending_code_review')
-         + (SELECT COUNT(*) FROM issues WHERE status='pending_issue_review')",
-    )
-    .fetch_one(&state.db)
-    .await
-    .map_err(|e| e.to_string())?;
+    let audit_pending = super::lifecycle::pending_count(&state.db).await?;
 
     debug!(
         "[cmd] get_badge_counts done: chat={} audit={}",
@@ -890,13 +882,16 @@ pub async fn list_preview_environments(
 #[autoforge_macros::command]
 pub async fn list_test_sessions(
     project_id: Option<String>,
+    cr_id: Option<String>,
     state: &AppState,
 ) -> Result<Vec<TestSession>, String> {
     if let Some(project_id) = project_id {
         sqlx::query_as::<_, TestSession>(
-            "SELECT * FROM test_sessions WHERE project_id=? ORDER BY COALESCE(started_at, completed_at) DESC",
+            "SELECT * FROM test_sessions WHERE project_id=? AND (? IS NULL OR change_request_id=?) ORDER BY COALESCE(started_at, completed_at) DESC, rowid DESC",
         )
         .bind(project_id)
+        .bind(&cr_id)
+        .bind(&cr_id)
         .fetch_all(&state.db)
         .await
         .map_err(|e| e.to_string())

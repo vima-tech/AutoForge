@@ -1,3 +1,5 @@
+import type { Discussion } from '../components/ProjectKnowledge';
+import ProjectOutput, { outputFrom, pendingOutputs, type OutputDraft } from '../components/ProjectOutput';
 import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import Icon from '../components/Icon';
@@ -416,8 +418,8 @@ function ConvList({ convs, agents, active, onSelect, onNew, onOpenArchive, colla
   );
 }
 
-function MessageRow({ m, agents, isGroup, highlighted, searchTerm, rowRef, onBubbleContextMenu, projectId, receipt }: {
-  m: Message; agents: Agent[]; isGroup: boolean;
+function MessageRow({ onOutput, m, agents, isGroup, highlighted, searchTerm, rowRef, onBubbleContextMenu, projectId, receipt }: {
+  onOutput:()=>void; m: Message; agents: Agent[]; isGroup: boolean;
   highlighted?: boolean; searchTerm?: string; rowRef?: (el: HTMLDivElement | null) => void;
   onBubbleContextMenu?: (e: React.MouseEvent, message: Message, author: string) => void;
   projectId?: string;
@@ -482,6 +484,9 @@ function MessageRow({ m, agents, isGroup, highlighted, searchTerm, rowRef, onBub
             <span className="quote-text">{quote.text}</span>
           </div>
         )}
+        {!me&&projectId&&msgText(m).trim()&&<button className="btn btn-sm btn-ghost" onClick={onOutput}>
+          <Icon name="file" size={14}/>整理为项目产物
+        </button>}
         {me && receipt && (
           <div className="msg-receipt"><Icon name="check" size={11} />已送达</div>
         )}
@@ -834,7 +839,8 @@ function CodeNowModal({ conversationId, onClose, onError }: {
   );
 }
 
-function Composer({ conv, agents, contextAttachments, onSend, onCompress, onError, quote, onClearQuote, wsRefs, onRemoveWsRef, busy }: {
+function Composer({ seed, onSeeded, conv, agents, contextAttachments, onSend, onCompress, onError, quote, onClearQuote, wsRefs, onRemoveWsRef, busy }: {
+  seed?:string;onSeeded:()=>void;
   conv: Conversation; agents: Agent[]; contextAttachments: ConversationAttachment[];
   onSend: (text: string, attachments: PendingAttachment[], contextRefs: ConversationAttachment[], mentionedAgentIds: string[], substrateRefs?: ContextItem[]) => Promise<boolean>;
   onCompress: (mode: 'summary' | 'conclusion') => Promise<boolean>;
@@ -1019,6 +1025,13 @@ function Composer({ conv, agents, contextAttachments, onSend, onCompress, onErro
   };
 
   // pending 含 File，无法序列化；用 ref 镜像最新值供卸载时的保存闭包读取。
+  useEffect(()=>{
+    if(!seed||!editorRef.current)return;
+    const el=editorRef.current;
+    if(el.textContent?.trim()) el.append(document.createElement('br'));
+    el.append(document.createTextNode(seed));
+    setText(editorText());el.focus();setCaretToEnd();onSeeded();
+  },[seed,conv.id]);
   const pendingRef = useRef(pending);
   useEffect(() => { pendingRef.current = pending; }, [pending]);
 
@@ -1795,7 +1808,8 @@ function Composer({ conv, agents, contextAttachments, onSend, onCompress, onErro
   );
 }
 
-function NewGroupModal({ agents, projects, onClose, onCreate }: {
+function NewGroupModal({ initialId, agents, projects, onClose, onCreate }: {
+  initialId?:string;
   agents: Agent[];
   projects: Project[];
   onClose: () => void;
@@ -1803,7 +1817,7 @@ function NewGroupModal({ agents, projects, onClose, onCreate }: {
 }) {
   const [sel, setSel] = useState<string[]>([]);
   const [name, setName] = useState('');
-  const [projectId, setProjectId] = useState<string>('');
+  const [projectId, setProjectId] = useState<string>(initialId||'');
   const [projOpen, setProjOpen] = useState(false);
   const projRef = useRef<HTMLDivElement>(null);
   const chatAgents = useMemo(
@@ -2280,7 +2294,11 @@ function ArchiveBrowser({ agents, projects, onClose }: {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
-export default function ConversationsPage() {
+export default function ConversationsPage({discussion,onConsumed}:{discussion:Discussion|null;onConsumed:()=>void}) {
+  const [seed,setSeed]=useState<{id:string;project:string;text:string}|null>(null);
+  const [output,setOutput]=useState<OutputDraft|null>(null);
+  const [showDrafts,setShowDrafts]=useState(false);
+  const drafts=pendingOutputs();
   const [convs,          setConvs]          = useState<Conversation[]>([]);
   const [agents,         setAgents]         = useState<Agent[]>([]);
   const [projects,       setProjects]       = useState<Project[]>([]);
@@ -2428,6 +2446,7 @@ export default function ConversationsPage() {
   const loadMsgs = useCallback(async (cid: string) => {
     if (!cid) return;
     const ms = await listMessages(cid);
+    if(activeRef.current!==cid)return;
     setMsgs(ms);
     setTimeout(() => { if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight; }, 50);
   }, []);
@@ -2438,7 +2457,7 @@ export default function ConversationsPage() {
       return;
     }
     const attachments = await listConversationAttachments(cid);
-    setContextAttachments(attachments);
+    if(activeRef.current===cid)setContextAttachments(attachments);
   }, []);
 
   // ── Effects ─────────────────────────────────────────────────────────────────
@@ -2783,30 +2802,18 @@ export default function ConversationsPage() {
     setBubbleMenu(null);
   };
 
-  // 会话即入口：把一条消息「沉淀为需求」，直接走 flow 模式自动分析，
-  // 与「需求草稿 card → 确认需求」一致——立即入库并进入分析 → 需求审核，
-  // 而非落入待整理池（triage）需人工再整理。
-  const distillBubbleToIssue = async () => {
-    if (!bubbleMenu || !conv?.project_id) return;
-    const text = msgText(bubbleMenu.message).trim();
+  const prepareOutput=(m:Message,mode:OutputDraft['mode'])=>{
     setBubbleMenu(null);
-    if (!text) { flashActivity('error', '这条消息没有可沉淀的文本'); return; }
-    try {
-      const first = text.split(/[\n。.!?！？]/)[0]?.trim() ?? text;
-      await submitIssue({
-        project_id: conv.project_id,
-        title: first.length > 30 ? first.slice(0, 30) : first,
-        description: text,
-        source_type: 'conversation',
-        mode: 'flow',
-      });
-      setLoadError('');
-      // 成功无任何提示会让用户以为「没反应」：沉淀走 flow 模式，需求立即开始分析，
-      // 不会在当前会议室出现，必须显式回馈一次，并指引去哪里看。
-      // 需求审核 / 全量需求总账都在「功能审计」页（Audit.tsx），不是「交付流水线」。
-      flashActivity('done', '已沉淀为需求，开始分析（功能审计 → 需求审核）');
-    } catch (e) { setLoadError(String(e)); }
+    if(!conv?.project_id||m.conversation_id!==conv.id)return;
+    const text=msgText(m).trim();
+    if(!text){flashActivity('error','消息没有可整理的文本');return}
+    setOutput(outputFrom(conv.project_id,'conversation:'+conv.id+':'+m.id,conv.name||'项目讨论',text,mode));
   };
+  const outputProject=projects.find(p=>p.id===output?.projectId);
+  function discussIn(c:Conversation){
+    if(!discussion||discussion.projectId!==c.project_id)return;
+    setActive(c.id);setSeed({id:c.id,project:discussion.projectId,text:discussion.prompt});onConsumed();
+  }
 
   const toggleContextBubbleMessage = async () => {
     if (!bubbleMenu) return;
@@ -2986,6 +2993,7 @@ export default function ConversationsPage() {
     const c = await createGroupConversation(name, memberIds, undefined, undefined, projectId);
     await loadConvs();
     setActive(c.id);
+    discussIn(c);
     setShowNew(false);
   };
 
@@ -3107,6 +3115,7 @@ export default function ConversationsPage() {
               </div>
               <div className="chat-head-sub">{chatHeadSub}</div>
             </div>
+            {drafts.length>0&&<button className="btn btn-sm" onClick={()=>setShowDrafts(true)}>未应用草稿 · {drafts.length}</button>}
             <div className="chat-head-actions" ref={headerActionsRef} style={{ position: 'relative' }}>
               {conv.conv_type === 'group' && (
                 <button className="member-stack" title="群成员列表" onClick={() => { setShowMembers(v => !v); setShowSearch(false); setShowHeadMore(false); }}
@@ -3235,7 +3244,7 @@ export default function ConversationsPage() {
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
           {/* ── Messages ── */}
           <div className="msgs scroll" ref={scrollRef} onScroll={scheduleVisible}>
-            {msgs.map((m, i) => (
+            {msgs.filter(m=>m.conversation_id===conv.id).map((m, i) => (
               <MessageRow
                 key={m.id ?? i}
                 m={m}
@@ -3244,6 +3253,7 @@ export default function ConversationsPage() {
                 highlighted={activeSearchId === m.id}
                 searchTerm={showSearch ? searchQuery.trim() : ''}
                 rowRef={el => { messageRefs.current[m.id] = el; }}
+                onOutput={()=>prepareOutput(m,'doc')}
                 onBubbleContextMenu={openBubbleMenu}
                 projectId={conv.project_id ?? undefined}
                 receipt={m.id === justSentId}
@@ -3367,6 +3377,8 @@ export default function ConversationsPage() {
 
           {/* ── Composer ── */}
           <Composer
+            seed={seed?.id===conv.id&&seed.project===conv.project_id?seed.text:undefined}
+            onSeeded={()=>setSeed(null)}
             conv={conv}
             agents={agents}
             contextAttachments={contextAttachments}
@@ -3603,7 +3615,22 @@ export default function ConversationsPage() {
         </div>
       )}
 
-      {showNew && <NewGroupModal agents={agents} projects={projects} onClose={() => setShowNew(false)} onCreate={handleNewGroup} />}
+      {discussion&&!showNew&&<Modal title="选择项目讨论" onClose={onConsumed}>
+        <div className="lc-stack">
+          <strong>{projects.find(p=>p.id===discussion.projectId)?.name} · {discussion.source}</strong>
+          <small>只显示绑定该项目的群聊。问题会放入输入框，确认后再发送。</small>
+          {convs.filter(c=>c.conv_type==='group'&&c.project_id===discussion.projectId).map(c=>
+            <button className="lc-row" key={c.id} onClick={()=>discussIn(c)}><Icon name="chat"/>{c.name}</button>)}
+          <button className="btn" onClick={()=>setShowNew(true)}>新建项目群聊</button>
+        </div>
+      </Modal>}
+      {showDrafts&&<Modal title="未应用草稿" onClose={()=>setShowDrafts(false)}>
+        {drafts.map(d=>{const p=projects.find(x=>x.id===d.projectId);return <button className="lc-row" key={JSON.stringify([d.projectId,d.source])} disabled={!p}
+          onClick={()=>{setOutput(d);setShowDrafts(false)}}><span>{d.title}<small>{p?.name||'项目不可用'} · {d.label} · {d.source}</small></span></button>})}
+      </Modal>}
+      {output&&outputProject&&<ProjectOutput project={outputProject} initial={output} onClose={()=>setOutput(null)}
+        onSaved={msg=>{setOutput(null);flashActivity('done',msg);void listWorkspaceFiles(outputProject.id).then(files=>{if(activeRef.current===active)setWorkspaceFiles(files)}).catch(()=>{})}}/>}
+      {showNew && <NewGroupModal initialId={discussion?.projectId} agents={agents} projects={projects} onClose={() => setShowNew(false)} onCreate={handleNewGroup} />}
       {editGroup && <EditGroupModal conversation={editGroup} projects={projects} onClose={() => setEditGroup(null)} onSave={saveGroupInfo} />}
       {bubbleMenu && (
         <div
@@ -3620,7 +3647,7 @@ export default function ConversationsPage() {
           </button>
           <button onClick={openReader}><Icon name="maximize" size={14} />阅读模式</button>
           {conv?.project_id && (
-            <button onClick={distillBubbleToIssue}><Icon name="inbox" size={14} />沉淀为需求</button>
+            <button onClick={()=>prepareOutput(bubbleMenu.message,'issue')}><Icon name="inbox" size={14} />沉淀为需求</button>
           )}
           <button className="danger" onClick={deleteBubbleMessage}><Icon name="trash" size={14} />删除</button>
         </div>
